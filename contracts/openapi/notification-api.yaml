@@ -1,0 +1,309 @@
+openapi: 3.0.3
+info:
+  title: EventHub - Notification API
+  version: 1.0.0
+  description: |
+    API del `notification-service` (WebFlux). Fuente de verdad **contract-first** para los endpoints REST;
+    el endpoint SSE (`/notifications/stream`) se documenta aqui pero se implementa a mano.
+
+    Las notificaciones se generan a partir de eventos de `booking-service` (una notificacion por evento y usuario):
+    - `BookingConfirmed` -> `BOOKING_CONFIRMED`
+    - `BookingExpired` -> `BOOKING_EXPIRED`
+    - `BookingCancelled` -> `BOOKING_CANCELLED`
+    - `BookingPaymentRefunded` -> `PAYMENT_REFUNDED`
+
+    Reglas:
+    - `userId` siempre sale del claim `sub` del JWT. Un usuario solo ve sus notificaciones; una ajena responde 404.
+    - Cada notificacion tiene un `cursor` (entero creciente) que sirve como `id` del evento SSE.
+    - El `payload` es un objeto libre cuya forma depende de `type` (ver los esquemas `*Payload`, solo documentales:
+      un discriminador de OpenAPI no puede vivir fuera del propio objeto, por eso `payload` no es un `oneOf`).
+    - Importes como string decimal con 2 decimales; fechas ISO-8601 UTC.
+    - El header `X-Correlation-Id` (UUID) es opcional: se propaga o se genera, y se devuelve en la respuesta.
+
+    ### Formato SSE (`GET /api/v1/notifications/stream`)
+    ```
+    id: 1042
+    event: notification
+    data: {"id":"...","cursor":1042,"type":"BOOKING_CONFIRMED","payload":{...},"createdAt":"2026-12-01T10:00:00Z"}
+
+    : keepalive
+    ```
+    - Al conectar con `Last-Event-ID: N` el servidor reenvia primero las notificaciones del usuario con `cursor > N`
+      (maximo 500, en orden) y despues pasa a tiempo real, sin huecos ni duplicados.
+    - Sin `Last-Event-ID` solo se envian las nuevas a partir de la conexion.
+    - Se emite un comentario `: keepalive` aproximadamente cada 20 segundos.
+    - El servidor cierra el stream cuando expira el token, cuando el cliente acumula demasiados mensajes sin leer
+      o por inactividad; el cliente debe reconectar con `Last-Event-ID`.
+    - Maximo 5 streams simultaneos por usuario (429 al superarlo).
+    - El `EventSource` del navegador no permite el header `Authorization`: los clientes web usan un cliente SSE basado en `fetch`.
+servers:
+  - url: http://localhost:8084
+    description: Local
+tags:
+  - name: Notifications
+  - name: Stream
+
+security:
+  - bearerAuth: []
+
+paths:
+  /api/v1/notifications:
+    get:
+      tags: [Notifications]
+      operationId: listNotifications
+      summary: Listar mis notificaciones (mas recientes primero)
+      parameters:
+        - name: unread
+          in: query
+          description: Si es true, solo las no leidas
+          schema: { type: boolean, default: false }
+        - name: page
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: size
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+      responses:
+        '200':
+          description: Pagina de notificaciones del usuario autenticado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NotificationPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/notifications/unread-count:
+    get:
+      tags: [Notifications]
+      operationId: getUnreadCount
+      summary: Contador de notificaciones no leidas
+      responses:
+        '200':
+          description: Cantidad de no leidas
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UnreadCount' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/notifications/read-all:
+    post:
+      tags: [Notifications]
+      operationId: markAllNotificationsRead
+      summary: Marcar todas mis notificaciones como leidas
+      description: Idempotente. Devuelve cuantas notificaciones cambiaron de estado en esta llamada.
+      responses:
+        '200':
+          description: Resultado
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ReadAllResult' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/v1/notifications/{notificationId}/read:
+    parameters:
+      - name: notificationId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      tags: [Notifications]
+      operationId: markNotificationRead
+      summary: Marcar una notificacion como leida
+      description: Idempotente. Si ya estaba leida conserva su `readAt` original.
+      responses:
+        '200':
+          description: Notificacion actualizada
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Notification' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/v1/notifications/stream:
+    get:
+      tags: [Stream]
+      operationId: streamNotifications
+      summary: Stream SSE de notificaciones en tiempo real (reanudable)
+      description: |
+        Server-Sent Events (`text/event-stream`). Ver el formato y las reglas en la descripcion general.
+        Este endpoint **no se genera**: se implementa a mano y los tests comprueban cabeceras, formato y comportamiento.
+      parameters:
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: Ultimo `cursor` recibido. Debe ser un entero no negativo.
+          schema: { type: string, pattern: '^\d{1,18}$' }
+      responses:
+        '200':
+          description: Stream abierto
+          headers:
+            Cache-Control:
+              schema: { type: string, example: no-cache }
+            X-Accel-Buffering:
+              schema: { type: string, example: 'no' }
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: Secuencia de eventos SSE con el formato descrito arriba
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyStreams' }
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT emitido por Keycloak (local) o Microsoft Entra ID (Azure). Cualquier usuario autenticado.
+
+  schemas:
+    NotificationType:
+      type: string
+      enum: [BOOKING_CONFIRMED, BOOKING_EXPIRED, BOOKING_CANCELLED, PAYMENT_REFUNDED]
+
+    Money:
+      type: object
+      required: [amount, currency]
+      properties:
+        amount:
+          type: string
+          pattern: '^\d{1,10}\.\d{2}$'
+          example: '150.00'
+        currency:
+          type: string
+          pattern: '^[A-Z]{3}$'
+          example: PEN
+
+    Notification:
+      type: object
+      required: [id, cursor, type, payload, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        cursor:
+          type: integer
+          format: int64
+          description: Entero creciente; es el `id` del evento SSE y el valor de `Last-Event-ID`
+        type: { $ref: '#/components/schemas/NotificationType' }
+        payload:
+          type: object
+          additionalProperties: true
+          description: Forma segun `type` (ver `*Payload`). Los clientes deben ignorar campos desconocidos.
+        createdAt: { type: string, format: date-time }
+        readAt:
+          type: string
+          format: date-time
+          description: Presente solo si la notificacion esta leida
+
+    NotificationPage:
+      type: object
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items: { $ref: '#/components/schemas/Notification' }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer, format: int64 }
+        totalPages: { type: integer }
+
+    UnreadCount:
+      type: object
+      required: [count]
+      properties:
+        count: { type: integer, format: int64, minimum: 0 }
+
+    ReadAllResult:
+      type: object
+      required: [updated]
+      properties:
+        updated: { type: integer, format: int64, minimum: 0 }
+
+    # --- Formas documentales del payload (no referenciadas por Notification) ---
+    BookingConfirmedPayload:
+      type: object
+      description: payload cuando type = BOOKING_CONFIRMED
+      required: [bookingId, eventId, paymentId, total, confirmedAt]
+      properties:
+        bookingId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        paymentId: { type: string, format: uuid }
+        total: { $ref: '#/components/schemas/Money' }
+        confirmedAt: { type: string, format: date-time }
+
+    BookingExpiredPayload:
+      type: object
+      description: payload cuando type = BOOKING_EXPIRED
+      required: [bookingId, eventId, expiredAt]
+      properties:
+        bookingId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        expiredAt: { type: string, format: date-time }
+
+    BookingCancelledPayload:
+      type: object
+      description: payload cuando type = BOOKING_CANCELLED
+      required: [bookingId, eventId, reason, cancelledAt]
+      properties:
+        bookingId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        reason: { type: string, enum: [USER_REQUEST, EVENT_CANCELLED] }
+        cancelledAt: { type: string, format: date-time }
+
+    PaymentRefundedPayload:
+      type: object
+      description: payload cuando type = PAYMENT_REFUNDED
+      required: [bookingId, eventId, paymentId, amount, reason, refundedAt]
+      properties:
+        bookingId: { type: string, format: uuid }
+        eventId: { type: string, format: uuid }
+        paymentId: { type: string, format: uuid }
+        amount: { $ref: '#/components/schemas/Money' }
+        reason:
+          type: string
+          enum: [BOOKING_EXPIRED_DURING_PAYMENT, BOOKING_CANCELLED, EVENT_CANCELLED]
+        refundedAt: { type: string, format: date-time }
+
+    ProblemDetail:
+      type: object
+      description: RFC 9457 (Problem Details). Content-Type `application/problem+json`.
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri-reference, example: 'https://eventhub.dev/problems/too-many-streams' }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: string }
+        instance: { type: string }
+        traceId: { type: string }
+        errors:
+          type: array
+          items:
+            type: object
+            required: [field, message]
+            properties:
+              field: { type: string }
+              message: { type: string }
+
+  responses:
+    BadRequest:
+      description: Peticion invalida (UUID mal formado, parametros fuera de rango, Last-Event-ID invalido)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    Unauthorized:
+      description: Falta token o es invalido
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    NotFound:
+      description: Notificacion inexistente (o de otro usuario)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
+    TooManyStreams:
+      description: Se supero el maximo de streams simultaneos del usuario (`type = too-many-streams`)
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/ProblemDetail' }
