@@ -167,8 +167,8 @@
             </goals>
             <configuration>
               <argLine>@{domainArgLine} -XX:+AllowRedefinitionToAddDeleteMethods</argLine>
-              <!-- TEMPORARY (N1a): the domain has no tests yet. N2 sets this back to true: without domain tests there is no jacoco-domain.exec and JaCoCo would skip the gate. -->
-              <failIfNoTests>false</failIfNoTests>
+              <!-- Without domain tests there is no jacoco-domain.exec and JaCoCo would skip the gate. -->
+              <failIfNoTests>true</failIfNoTests>
               <includes>
                 <include>**/domain/*Test.java</include>
               </includes>
