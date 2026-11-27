@@ -1,0 +1,15 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java b/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java
+index 52ba1cc..16b2517 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java
+@@ -62,9 +62,7 @@ public final class Notification {
+    * @return whether this call changed the notification
+    */
+   public boolean markRead(Clock clock) {
+-    if (readAt != null) {
+-      return false;
+-    }
++    // MUTATION: markRead overwrites the original readAt
+     // PostgreSQL keeps microseconds: what is read back must equal what was set.
+     readAt = clock.instant().truncatedTo(ChronoUnit.MICROS);
+     return true;
