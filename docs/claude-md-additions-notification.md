@@ -51,7 +51,7 @@
 ### SSE
 - `GET /api/v1/notifications/stream` (`text/event-stream`), implementado a mano (no generado). Cabeceras: `Cache-Control: no-cache`, `X-Accel-Buffering: no`.
 - Formato: `id: <cursor>`, `event: notification`, `data: <JSON de Notification>`; heartbeat `: keepalive` cada ~20 s (configurable).
-- **Reanudacion sin huecos ni duplicados:** suscribirse primero a la fuente en vivo (con buffer), luego reenviar desde la BD las de `cursor > Last-Event-ID` (maximo 500, en orden),
+- **Reanudacion sin huecos ni duplicados:** suscribirse primero a la fuente en vivo (con buffer), luego reenviar desde la BD las de `cursor > Last-Event-ID` en paginas de 500 hasta agotar las pendientes (en orden, sin truncar),
   y descartar del flujo en vivo las de `cursor <=` el ultimo reenviado. `Last-Event-ID` invalido -> 400.
 - **Aislamiento:** un usuario nunca recibe notificaciones de otro (test explicito con dos usuarios conectados a la vez).
 - **Contrapresion:** buffer acotado por suscriptor; si se desborda, **se cierra el stream** y el cliente reconecta con `Last-Event-ID` (la BD es la fuente de verdad). Nada de descartar en silencio.

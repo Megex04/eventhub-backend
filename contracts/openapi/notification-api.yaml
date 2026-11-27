@@ -29,11 +29,10 @@ info:
     : keepalive
     ```
     - Al conectar con `Last-Event-ID: N` el servidor reenvia primero las notificaciones del usuario con `cursor > N`
-      (maximo 500, en orden) y despues pasa a tiempo real, sin huecos ni duplicados.
+      en paginas de 500 hasta agotar las pendientes, en orden, y despues pasa a tiempo real, sin huecos ni duplicados.
     - Sin `Last-Event-ID` solo se envian las nuevas a partir de la conexion.
     - Se emite un comentario `: keepalive` aproximadamente cada 20 segundos.
-    - El servidor cierra el stream cuando expira el token, cuando el cliente acumula demasiados mensajes sin leer
-      o por inactividad; el cliente debe reconectar con `Last-Event-ID`.
+    - El servidor cierra el stream cuando expira el token, cuando el cliente acumula demasiados mensajes sin leer; el cliente debe reconectar con `Last-Event-ID`.
     - Maximo 5 streams simultaneos por usuario (429 al superarlo).
     - El `EventSource` del navegador no permite el header `Authorization`: los clientes web usan un cliente SSE basado en `fetch`.
 servers:

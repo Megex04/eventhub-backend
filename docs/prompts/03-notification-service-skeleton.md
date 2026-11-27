@@ -34,7 +34,7 @@ N2. Dominio (TDD, sin Reactor ni Spring)
 N3. Aplicacion (reactiva)
 - Puertos de entrada y salida reactivos (repositorio, difusor en vivo NotificationBroadcaster, Clock, CorrelationIdProvider, contador de streams) y casos de uso:
   RecordNotification (idempotente; informa si inserto), ListNotifications, GetUnreadCount, MarkNotificationRead, MarkAllRead y StreamNotifications (reanudacion + tiempo real).
-- StreamNotifications: suscribirse primero a lo vivo con buffer acotado, reenviar desde la BD cursor > lastEventId (max 500, en orden) y descartar del vivo lo ya reenviado;
+- StreamNotifications: suscribirse primero a lo vivo con buffer acotado, reenviar desde la BD cursor > lastEventId en paginas de 500 hasta agotar las pendientes (en orden) y descartar del vivo lo ya reenviado;
   heartbeat; cierre por expiracion del token; cierre por desbordamiento del buffer; limite de streams por usuario con liberacion garantizada en cualquier cierre.
 - Fakes en memoria y suites abstractas de contrato por repositorio (se ejecutaran tambien contra R2DBC). Tests con StepVerifier y tiempo virtual, sin sleep.
 
