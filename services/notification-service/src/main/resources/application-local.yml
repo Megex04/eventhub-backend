@@ -1,0 +1,27 @@
+# Local development profile: points at the docker-compose services.
+# Export POSTGRES_PASSWORD and RABBITMQ_DEFAULT_PASS (see .env.example) first; they deliberately have no default here.
+spring:
+  r2dbc:
+    url: r2dbc:postgresql://localhost:${POSTGRES_PORT:5432}/${NOTIFICATION_DB:notification}
+    username: ${POSTGRES_USER:eventhub}
+    password: ${POSTGRES_PASSWORD}
+  flyway:
+    url: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${NOTIFICATION_DB:notification}
+    user: ${POSTGRES_USER:eventhub}
+    password: ${POSTGRES_PASSWORD}
+  rabbitmq:
+    username: ${RABBITMQ_DEFAULT_USER:eventhub}
+    password: ${RABBITMQ_DEFAULT_PASS}
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Realm imported by docker-compose (docker/keycloak/eventhub-realm.json).
+          issuer-uri: ${OIDC_ISSUER_URI:http://localhost:${KEYCLOAK_PORT:8080}/realms/eventhub}
+
+management:
+  server:
+    port: 8084
+  endpoint:
+    health:
+      show-details: always

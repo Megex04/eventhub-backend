@@ -1,0 +1,75 @@
+spring:
+  application:
+    name: notification-service
+  # Runtime access is reactive (R2DBC). The connection settings come from the environment; the
+  # password has no default on purpose.
+  r2dbc:
+    url: ${R2DBC_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  # Flyway is the only JDBC user and only runs at startup, to migrate (CLAUDE.md, notification annex).
+  flyway:
+    url: ${DB_URL}
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+  jackson:
+    default-property-inclusion: non_null
+  # Broker connection comes from the environment; credentials have no default on purpose.
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER}
+    password: ${RABBITMQ_PASSWORD}
+    connection-timeout: 5s
+    channel-rpc-timeout: 5s
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Keys are discovered from the issuer (lazily, on the first token). No default on purpose.
+          issuer-uri: ${OIDC_ISSUER_URI}
+
+server:
+  port: 8084
+
+management:
+  server:
+    # Actuator on its own port, away from the public API. The local and test profiles put it
+    # back on the server port so it is easy to reach and to test.
+    port: 8085
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: ${spring.application.name}
+
+# Structured JSON logs (traceId/correlationId are added via MDC).
+logging:
+  structured:
+    format:
+      console: logstash
