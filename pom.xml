@@ -19,6 +19,7 @@
 
   <modules>
     <module>libs/contract-testing</module>
+    <module>libs/test-support</module>
     <module>services/catalog-service</module>
     <module>services/booking-service</module>
     <module>services/notification-service</module>
@@ -51,6 +52,12 @@
       <dependency>
         <groupId>com.eventhub</groupId>
         <artifactId>contract-testing</artifactId>
+        <version>${project.version}</version>
+        <scope>test</scope>
+      </dependency>
+      <dependency>
+        <groupId>com.eventhub</groupId>
+        <artifactId>test-support</artifactId>
         <version>${project.version}</version>
         <scope>test</scope>
       </dependency>

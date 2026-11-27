@@ -2,20 +2,17 @@ package com.eventhub.catalog.support;
 
 import com.eventhub.catalog.infrastructure.adapter.out.messaging.OutboxBroker;
 import com.eventhub.catalog.infrastructure.adapter.out.persistence.JpaEventRepository;
+import com.eventhub.testsupport.TestTokens;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 
 /**
  * Test doubles for the two things an integration test cannot take from the environment: a token
@@ -24,16 +21,10 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 @TestConfiguration(proxyBeanMethods = false)
 public class TestSupportConfig {
 
-  /**
-   * Shared secret of the test issuer; {@link TestTokens} signs with it, the decoder verifies it.
-   */
-  static final SecretKey TOKEN_KEY =
-      new SecretKeySpec("integration-tests-only-signing-key-32b!".getBytes(), "HmacSHA256");
-
   /** Validates signature and expiry like production, minus the call to the issuer's JWKS. */
   @Bean
   JwtDecoder jwtDecoder() {
-    return NimbusJwtDecoder.withSecretKey(TOKEN_KEY).macAlgorithm(MacAlgorithm.HS256).build();
+    return TestTokens.jwtDecoder();
   }
 
   /**

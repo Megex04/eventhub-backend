@@ -1,5 +1,6 @@
 package com.eventhub.booking.support;
 
+import com.eventhub.testsupport.SharedRabbit;
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;

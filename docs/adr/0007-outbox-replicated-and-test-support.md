@@ -2,7 +2,7 @@
 
 - Estado: aceptada
 - Fecha: 2026-11-26
-- Alcance: `catalog-service`, `booking-service` y el futuro `notification-service`
+- Alcance: `catalog-service`, `booking-service` y `notification-service`
 
 ## Contexto y problema
 
@@ -46,22 +46,25 @@ OpenAPI). Es seguro compartirlo ahora porque no tiene logica de servicio, solo l
 que cada servicio interprete los contratos a su manera. Lleva la excepcion de Jackson de CLAUDE.md
 (networknt 2.x con Jackson 2 solo en el classpath de test).
 
-### Soporte de test duplicado: a extraer con notification-service
+### Soporte de test: extraido a `libs/test-support` con notification-service
 
-Hoy hay **copias casi iguales** en `services/*/src/test/.../support`, todas por la misma razon (todavia no
-hay un tercer usuario):
+`notification-service` (WebFlux, tercer consumidor de Postgres y Rabbit en tests) cumplio el criterio del
+tercer usuario y se extrajo el modulo de test `libs/test-support` (scope test, como `contract-testing`):
 
-| Clase | Lineas distintas entre servicios | Nota |
+| Clase | Antes | Ahora |
 |---|---|---|
-| `TestOutboxSettings` | 0 | identica |
-| `ControllableOutboxBroker` | 16 | interruptores para fallar o retener envios |
-| `SharedPostgres`, `SharedRabbit` | 16 y 19 | contenedor por JVM; booking ajusta pool y `max_connections` |
-| `TestTokens` | 37 | emision de JWT de prueba; booking anade usuarios |
+| `SharedPostgres` | una copia por servicio (16 lineas distintas) | base abstracta en la libreria: un contenedor por JVM **y por nombre de BD**, `max_connections=300`; cada servicio la extiende con su BD y sus propiedades (`extraProperties`: pool de Hikari en booking, URLs R2DBC y Flyway en notification) |
+| `SharedRabbit` | una copia por servicio (19 lineas distintas) | una sola clase en la libreria (`containerId`, `host`, `amqpPort`...) |
+| `TestTokens` | dos copias (37 lineas distintas) | una clase con la clave de test y las dos familias de tokens: clientes (sin claim de roles: booking y notification) y roles (`realm_access.roles`: catalog, con `expiredOrganizer` y `organizerSignedWithUntrustedKey`) |
+| reglas ArchUnit comunes | copiadas en cada `ArchitectureTest` | `CommonArchRules` (capas y dominio parametrizados por paquete base, setters, reloj, `MDC`, estilo); lo que cada capa puede importar sigue en cada servicio porque difiere entre un servicio bloqueante y uno reactivo |
 
-Plan: cuando `notification-service` (WebFlux, tercer consumidor) necesite Postgres y Rabbit en tests, se
-extrae un modulo de test `libs/test-support` con `SharedPostgres`, `SharedRabbit`, `ControllableOutboxBroker`,
-`TestOutboxSettings` y `TestTokens`, parametrizados por nombre de base y ajustes. Hasta entonces la
-duplicacion queda **registrada aqui** para que no se pierda, y se cambia en ambos servicios a la vez.
+Catalog y booking migraron sin cambios de comportamiento (mismos totales de tests). Dos matices: catalog
+hereda `max_connections=300` (solo un ajuste del servidor de pruebas) y su regla de puertos acepta ahora
+tambien excepciones, como la de booking.
+
+**Sigue duplicado a proposito:** `TestOutboxSettings` y `ControllableOutboxBroker`. notification-service no
+emite eventos, asi que no es un tercer usuario del outbox; se extraeran con el siguiente productor, junto
+con el relay.
 
 ## Consecuencias
 

@@ -1,32 +1,16 @@
 package com.eventhub.booking;
 
-import static com.tngtech.archunit.lang.SimpleConditionEvent.satisfied;
-import static com.tngtech.archunit.lang.SimpleConditionEvent.violated;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.methods;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
-import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noMethods;
-import static com.tngtech.archunit.library.Architectures.layeredArchitecture;
 
+import com.eventhub.testsupport.arch.CommonArchRules;
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
-import com.tngtech.archunit.core.domain.JavaMethod;
-import com.tngtech.archunit.core.domain.JavaModifier;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
-import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
-import com.tngtech.archunit.lang.ConditionEvents;
-import com.tngtech.archunit.library.GeneralCodingRules;
 import jakarta.persistence.Entity;
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.LocalDateTime;
-import java.time.OffsetDateTime;
-import java.time.ZonedDateTime;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -39,37 +23,17 @@ import org.springframework.web.bind.annotation.RestController;
     importOptions = ImportOption.DoNotIncludeTests.class)
 class ArchitectureTest {
 
-  private static final String DOMAIN = "com.eventhub.booking.domain..";
-  private static final String APPLICATION = "com.eventhub.booking.application..";
-  private static final String INFRASTRUCTURE = "com.eventhub.booking.infrastructure..";
+  private static final String BASE = "com.eventhub.booking";
+  private static final String DOMAIN = BASE + ".domain..";
+  private static final String APPLICATION = BASE + ".application..";
+  private static final String INFRASTRUCTURE = BASE + ".infrastructure..";
 
   // ---- layers ----
 
   @ArchTest
-  static final ArchRule layers_only_depend_inwards =
-      layeredArchitecture()
-          .consideringOnlyDependenciesInLayers()
-          .layer("Domain")
-          .definedBy(DOMAIN)
-          .layer("Application")
-          .definedBy(APPLICATION)
-          .layer("Infrastructure")
-          .definedBy(INFRASTRUCTURE)
-          .whereLayer("Infrastructure")
-          .mayNotBeAccessedByAnyLayer()
-          .whereLayer("Application")
-          .mayOnlyBeAccessedByLayers("Infrastructure")
-          .whereLayer("Domain")
-          .mayOnlyBeAccessedByLayers("Application", "Infrastructure");
+  static final ArchRule layers_only_depend_inwards = CommonArchRules.layersOnlyDependInwards(BASE);
 
-  @ArchTest
-  static final ArchRule domain_is_plain_java =
-      classes()
-          .that()
-          .resideInAPackage("..domain..")
-          .should()
-          .onlyDependOnClassesThat()
-          .resideInAnyPackage("com.eventhub.booking.domain..", "java..");
+  @ArchTest static final ArchRule domain_is_plain_java = CommonArchRules.domainIsPlainJava(BASE);
 
   /**
    * Logging context (MDC), web, persistence and JSON are adapter concerns reached through ports.
@@ -112,15 +76,7 @@ class ArchitectureTest {
 
   @ArchTest
   static final ArchRule ports_are_interfaces_or_records =
-      classes()
-          .that()
-          .resideInAPackage("..application.port..")
-          .should()
-          .beInterfaces()
-          .orShould()
-          .beAssignableTo(Record.class)
-          .orShould()
-          .beAssignableTo(Throwable.class);
+      CommonArchRules.PORTS_ARE_INTERFACES_RECORDS_OR_EXCEPTIONS;
 
   // ---- adapters ----
 
@@ -168,58 +124,25 @@ class ArchitectureTest {
 
   @ArchTest
   static final ArchRule aggregates_have_no_public_setters =
-      noMethods()
-          .that()
-          .areDeclaredInClassesThat()
-          .resideInAPackage("..domain..")
-          .and()
-          .arePublic()
-          .should()
-          .haveNameMatching("set[A-Z].*")
-          .because("changes go through intention-revealing methods (publish, cancel...)");
+      CommonArchRules.AGGREGATES_HAVE_NO_PUBLIC_SETTERS;
 
   @ArchTest
   static final ArchRule time_comes_from_an_injected_clock_in_domain_and_application =
-      noClasses()
-          .that()
-          .resideInAnyPackage("..domain..", "..application..")
-          .should()
-          .callMethod(Instant.class, "now")
-          .orShould()
-          .callMethod(LocalDate.class, "now")
-          .orShould()
-          .callMethod(LocalDateTime.class, "now")
-          .orShould()
-          .callMethod(OffsetDateTime.class, "now")
-          .orShould()
-          .callMethod(ZonedDateTime.class, "now")
-          .orShould()
-          .callMethod(System.class, "currentTimeMillis");
+      CommonArchRules.TIME_COMES_FROM_AN_INJECTED_CLOCK_IN_DOMAIN_AND_APPLICATION;
 
   // ---- style ----
 
-  @ArchTest
-  static final ArchRule no_field_injection = noFields().should().beAnnotatedWith(Autowired.class);
+  @ArchTest static final ArchRule no_field_injection = CommonArchRules.NO_FIELD_INJECTION;
 
-  @ArchTest
-  static final ArchRule no_standard_streams =
-      GeneralCodingRules.NO_CLASSES_SHOULD_ACCESS_STANDARD_STREAMS;
+  @ArchTest static final ArchRule no_standard_streams = CommonArchRules.NO_STANDARD_STREAMS;
 
-  @ArchTest
-  static final ArchRule no_java_util_logging =
-      GeneralCodingRules.NO_CLASSES_SHOULD_USE_JAVA_UTIL_LOGGING;
+  @ArchTest static final ArchRule no_java_util_logging = CommonArchRules.NO_JAVA_UTIL_LOGGING;
 
   @ArchTest
   static final ArchRule no_generic_exceptions_are_thrown =
-      GeneralCodingRules.NO_CLASSES_SHOULD_THROW_GENERIC_EXCEPTIONS;
+      CommonArchRules.NO_GENERIC_EXCEPTIONS_ARE_THROWN;
 
-  /** {@code catch (Exception e)} and {@code catch (Throwable t)} hide what can really fail. */
-  @ArchTest
-  static final ArchRule no_generic_catch =
-      methods()
-          .that(areNotSynthetic())
-          .should(notCatchExceptionOrThrowable())
-          .because("catch the specific failures; an @ExceptionHandler is the place for the rest");
+  @ArchTest static final ArchRule no_generic_catch = CommonArchRules.NO_GENERIC_CATCH;
 
   // ---- extra rules (B8) ----
 
@@ -239,35 +162,13 @@ class ArchitectureTest {
                               "org.springframework.transaction.annotation.."))))
           .because("CLAUDE.md: application depends only on domain and its own ports");
 
-  /**
-   * Correlation travels through a port ({@code CorrelationIdProvider}); MDC is an adapter detail.
-   */
   @ArchTest
   static final ArchRule application_never_touches_the_logging_context =
-      noClasses()
-          .that()
-          .resideInAPackage("..application..")
-          .should()
-          .dependOnClassesThat()
-          .haveFullyQualifiedName("org.slf4j.MDC");
+      CommonArchRules.APPLICATION_NEVER_TOUCHES_THE_LOGGING_CONTEXT;
 
-  /** Not only domain and application: nothing in the service reads the system clock. */
   @ArchTest
   static final ArchRule nothing_reads_the_system_clock =
-      noClasses()
-          .should()
-          .callMethod(Instant.class, "now")
-          .orShould()
-          .callMethod(LocalDate.class, "now")
-          .orShould()
-          .callMethod(LocalDateTime.class, "now")
-          .orShould()
-          .callMethod(OffsetDateTime.class, "now")
-          .orShould()
-          .callMethod(ZonedDateTime.class, "now")
-          .orShould()
-          .callMethod(System.class, "currentTimeMillis")
-          .because("CLAUDE.md: inject java.time.Clock");
+      CommonArchRules.NOTHING_READS_THE_SYSTEM_CLOCK;
 
   // ---- payment gateway (booking-service) ----
 
@@ -296,36 +197,4 @@ class ArchitectureTest {
           .dependOnClassesThat()
           .haveSimpleNameStartingWith("SimulatedPaymentGateway")
           .because("everything else goes through the PaymentGateway port");
-
-  private static DescribedPredicate<JavaMethod> areNotSynthetic() {
-    return DescribedPredicate.describe(
-        "are not synthetic", method -> !method.getModifiers().contains(JavaModifier.SYNTHETIC));
-  }
-
-  private static ArchCondition<JavaMethod> notCatchExceptionOrThrowable() {
-    return new ArchCondition<>("not catch Exception or Throwable") {
-      @Override
-      public void check(JavaMethod method, ConditionEvents events) {
-        method.getTryCatchBlocks().stream()
-            .flatMap(block -> block.getCaughtThrowables().stream())
-            .filter(ArchitectureTest::isGeneric)
-            .forEach(caught ->
-                events.add(
-                    violated(
-                        method,
-                        "%s catches %s in %s"
-                            .formatted(
-                                method.getFullName(),
-                                caught.getName(),
-                                method.getSourceCodeLocation()))));
-        if (method.getTryCatchBlocks().isEmpty()) {
-          events.add(satisfied(method, method.getFullName() + " has no try/catch"));
-        }
-      }
-    };
-  }
-
-  private static boolean isGeneric(JavaClass caught) {
-    return caught.isEquivalentTo(Exception.class) || caught.isEquivalentTo(Throwable.class);
-  }
 }

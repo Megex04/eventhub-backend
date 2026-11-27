@@ -3,7 +3,7 @@ package com.eventhub.catalog.infrastructure.adapter.out.messaging;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.eventhub.catalog.support.SharedRabbit;
+import com.eventhub.testsupport.SharedRabbit;
 import com.jayway.jsonpath.JsonPath;
 import java.time.Duration;
 import java.util.Map;

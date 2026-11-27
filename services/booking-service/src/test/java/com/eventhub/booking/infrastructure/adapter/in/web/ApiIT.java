@@ -11,7 +11,7 @@ import com.eventhub.booking.domain.RequestedItem;
 import com.eventhub.booking.support.MutableClock;
 import com.eventhub.booking.support.PersistenceIT;
 import com.eventhub.booking.support.RealApp;
-import com.eventhub.booking.support.TestTokens;
+import com.eventhub.testsupport.TestTokens;
 import com.jayway.jsonpath.JsonPath;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;

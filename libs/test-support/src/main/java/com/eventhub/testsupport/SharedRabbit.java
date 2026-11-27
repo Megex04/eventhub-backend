@@ -1,4 +1,4 @@
-package com.eventhub.booking.support;
+package com.eventhub.testsupport;
 
 import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.ApplicationContextInitializer;
@@ -9,9 +9,6 @@ import org.testcontainers.rabbitmq.RabbitMQContainer;
  * One RabbitMQ broker for the whole test JVM, like {@link SharedPostgres}. Tests that need to take
  * the broker away pause and unpause this container; it is never stopped, so the mapped port that
  * the cached application context holds stays valid.
- *
- * <p>Known duplication with catalog-service (ADR 0007): to be extracted once a third service needs
- * it.
  */
 public final class SharedRabbit
     implements ApplicationContextInitializer<ConfigurableApplicationContext> {
@@ -25,6 +22,22 @@ public final class SharedRabbit
   /** Container id, to pause and unpause the broker through the Docker API. */
   public static String containerId() {
     return RABBIT.getContainerId();
+  }
+
+  public static String host() {
+    return RABBIT.getHost();
+  }
+
+  public static int amqpPort() {
+    return RABBIT.getAmqpPort();
+  }
+
+  public static String adminUsername() {
+    return RABBIT.getAdminUsername();
+  }
+
+  public static String adminPassword() {
+    return RABBIT.getAdminPassword();
   }
 
   @Override

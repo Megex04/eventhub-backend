@@ -1,5 +1,6 @@
 package com.eventhub.catalog.support;
 
+import com.eventhub.testsupport.SharedRabbit;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;

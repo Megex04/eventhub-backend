@@ -4,7 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.eventhub.catalog.support.PostgresIntegrationTest;
-import com.eventhub.catalog.support.TestTokens;
+import com.eventhub.testsupport.TestTokens;
 import com.jayway.jsonpath.JsonPath;
 import java.time.Duration;
 import java.time.Instant;
