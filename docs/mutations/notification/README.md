@@ -19,7 +19,9 @@ docs/mutations/notification/run.sh 01     # una
 | 06-close-does-not-release-the-slot | `close()` de un stream que nunca se suscribio no libera el slot | 3 | StreamLeakTest, StreamNotificationsServiceTest |
 | 07-record-fails-when-publishing-fails | un fallo al publicar en vivo hace fallar `RecordNotification` (no se hace ack) | 3 | RecordNotificationServiceTest |
 | 08-stream-subscribes-to-live-after-the-first-read | se suscribe a lo vivo despues de la primera lectura: lo que llega durante la relectura se pierde | 2 | StreamNotificationsServiceTest |
+| 09-insert-without-on-conflict | la insercion pierde `ON CONFLICT DO NOTHING`: una reentrega es un error en vez de un no-op | 5 | R2dbcNotificationRepositoryContractIT, RecordingOverR2dbcIT |
+| 10-mark-read-overwrites-in-sql | el `UPDATE` pierde el `COALESCE`: marcar leida de nuevo pisa el `readAt` original | 2 | R2dbcNotificationRepositoryContractIT |
+| 11-mark-read-ignores-the-owner-in-sql | el `UPDATE` ignora `user_id`: la notificacion ajena se marca leida | 1 | R2dbcNotificationRepositoryContractIT |
 
-Resultado medido el 2026-11-28 sobre el hito N3 (dominio y aplicacion). Las mutaciones de persistencia
-(idempotencia con `ON CONFLICT`) y del consumidor (publicar antes del commit) llegan con N4 y N6, cuando
-exista algo contra lo que ejecutarlas.
+Resultado medido el 2026-11-28 sobre el hito N4 (dominio, aplicacion y persistencia). Las 09-11 necesitan
+Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.

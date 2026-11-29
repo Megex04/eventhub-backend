@@ -36,7 +36,7 @@ public class MarkNotificationReadService implements MarkNotificationReadUseCase 
       return Mono.just(notification);
     }
     return repository
-        .markRead(notification.id(), notification.readAt().orElseThrow())
+        .markRead(userId, notification.id(), notification.readAt().orElseThrow())
         .switchIfEmpty(Mono.error(() -> new NotificationNotFoundException(notification.id())));
   }
 }

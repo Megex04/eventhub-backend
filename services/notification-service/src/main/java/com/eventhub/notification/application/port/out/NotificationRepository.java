@@ -24,12 +24,14 @@ public interface NotificationRepository {
   Mono<Notification> findById(UUID id);
 
   /**
-   * Marks the notification read at {@code readAt} only if it is still unread (the first call wins).
+   * Marks the user's notification read at {@code readAt} only if it is still unread (the first call
+   * wins; a read one keeps its {@code readAt}). Somebody else's notification is exactly as if it
+   * did not exist: nothing changes and the result is empty.
    *
    * @return the notification as stored afterwards, with the {@code readAt} that won; empty when the
-   *     id does not exist
+   *     id does not exist or belongs to another user
    */
-  Mono<Notification> markRead(UUID id, Instant readAt);
+  Mono<Notification> markRead(UUID userId, UUID id, Instant readAt);
 
   /**
    * Marks every unread notification of the user as read in one statement.

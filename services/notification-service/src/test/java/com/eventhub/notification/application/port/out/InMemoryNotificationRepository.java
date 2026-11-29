@@ -83,13 +83,13 @@ public final class InMemoryNotificationRepository implements NotificationReposit
   }
 
   @Override
-  public Mono<Notification> markRead(UUID id, Instant readAt) {
-    return Mono.fromSupplier(() -> markReadNow(id, readAt));
+  public Mono<Notification> markRead(UUID userId, UUID id, Instant readAt) {
+    return Mono.fromSupplier(() -> markReadNow(userId, id, readAt));
   }
 
-  private synchronized Notification markReadNow(UUID id, Instant readAt) {
+  private synchronized Notification markReadNow(UUID userId, UUID id, Instant readAt) {
     return rows.stream()
-        .filter(n -> n.id().equals(id))
+        .filter(n -> n.id().equals(id) && n.isOwnedBy(userId))
         .findFirst()
         .map(n -> {
           n.markRead(Clock.fixed(readAt, ZoneOffset.UTC));

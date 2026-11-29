@@ -83,6 +83,17 @@
       <artifactId>spring-boot-starter-actuator-test</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- @DataR2dbcTest: a slice with the connection factory and DatabaseClient, no web or broker. -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-r2dbc-test</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-flyway-test</artifactId>
+      <scope>test</scope>
+    </dependency>
     <!-- StepVerifier and virtual time for the reactive tests (no sleeps). -->
     <dependency>
       <groupId>io.projectreactor</groupId>

@@ -182,8 +182,8 @@ public abstract class NotificationRepositoryContract {
   @Test
   void should_list_only_the_unread_ones_when_unread_only_is_requested() {
     List<Notification> alices = insertMany(ALICE, 4);
-    repository.markRead(alices.get(1).id(), T0.plusSeconds(5)).block();
-    repository.markRead(alices.get(3).id(), T0.plusSeconds(6)).block();
+    repository.markRead(ALICE, alices.get(1).id(), T0.plusSeconds(5)).block();
+    repository.markRead(ALICE, alices.get(3).id(), T0.plusSeconds(6)).block();
 
     NotificationPage unread = page(ALICE, true, 0, 10);
 
@@ -199,7 +199,7 @@ public abstract class NotificationRepositoryContract {
   void should_count_only_the_users_unread_notifications_when_two_users_have_some() {
     List<Notification> alices = insertMany(ALICE, 3);
     insertMany(BOB, 5);
-    repository.markRead(alices.get(0).id(), T0.plusSeconds(5)).block();
+    repository.markRead(ALICE, alices.get(0).id(), T0.plusSeconds(5)).block();
 
     assertThat(repository.countUnread(ALICE).block()).isEqualTo(2);
     assertThat(repository.countUnread(BOB).block()).isEqualTo(5);
@@ -216,7 +216,7 @@ public abstract class NotificationRepositoryContract {
   void should_store_the_read_at_when_an_unread_notification_is_marked_read() {
     Notification stored = insert(ALICE, "m-1");
 
-    Notification read = repository.markRead(stored.id(), T0.plusSeconds(30)).block();
+    Notification read = repository.markRead(ALICE, stored.id(), T0.plusSeconds(30)).block();
 
     assertThat(read.readAt()).contains(T0.plusSeconds(30));
     assertThat(repository.findById(stored.id()).block().readAt()).contains(T0.plusSeconds(30));
@@ -225,9 +225,9 @@ public abstract class NotificationRepositoryContract {
   @Test
   void should_keep_the_first_read_at_when_it_is_marked_read_again() {
     Notification stored = insert(ALICE, "m-1");
-    repository.markRead(stored.id(), T0.plusSeconds(30)).block();
+    repository.markRead(ALICE, stored.id(), T0.plusSeconds(30)).block();
 
-    Notification again = repository.markRead(stored.id(), T0.plusSeconds(999)).block();
+    Notification again = repository.markRead(ALICE, stored.id(), T0.plusSeconds(999)).block();
 
     assertThat(again.readAt()).contains(T0.plusSeconds(30));
     assertThat(repository.findById(stored.id()).block().readAt()).contains(T0.plusSeconds(30));
@@ -235,7 +235,31 @@ public abstract class NotificationRepositoryContract {
 
   @Test
   void should_return_empty_when_marking_read_an_id_that_does_not_exist() {
-    StepVerifier.create(repository.markRead(UUID.randomUUID(), T0)).verifyComplete();
+    StepVerifier.create(repository.markRead(ALICE, UUID.randomUUID(), T0)).verifyComplete();
+  }
+
+  @Test
+  void should_answer_empty_and_change_nothing_when_the_notification_belongs_to_somebody_else() {
+    Notification bobs = insert(BOB, "m-1");
+
+    StepVerifier.create(repository.markRead(ALICE, bobs.id(), T0.plusSeconds(30))).verifyComplete();
+
+    assertThat(repository.findById(bobs.id()).block().isRead()).isFalse();
+    assertThat(repository.countUnread(BOB).block()).isEqualTo(1);
+  }
+
+  @Test
+  void should_round_trip_microseconds_when_created_at_and_read_at_have_them() {
+    Instant micros = Instant.parse("2026-12-01T10:00:00.123456Z");
+    NewNotification draft = draft(ALICE, "m-1", micros);
+    repository.insertIfAbsent(draft).block();
+
+    Notification read = repository.markRead(ALICE, draft.id(), micros.plusMillis(1_001)).block();
+
+    assertThat(read.createdAt()).isEqualTo(micros);
+    assertThat(read.readAt()).contains(Instant.parse("2026-12-01T10:00:01.124456Z"));
+    assertThat(repository.findById(draft.id()).block().readAt())
+        .contains(Instant.parse("2026-12-01T10:00:01.124456Z"));
   }
 
   @Test
@@ -246,7 +270,7 @@ public abstract class NotificationRepositoryContract {
         Flux.range(1, 16)
             .flatMap(i ->
                 repository
-                    .markRead(stored.id(), T0.plusSeconds(i))
+                    .markRead(ALICE, stored.id(), T0.plusSeconds(i))
                     .subscribeOn(Schedulers.parallel()))
             .map(n -> n.readAt().orElseThrow())
             .collectList()
@@ -281,7 +305,7 @@ public abstract class NotificationRepositoryContract {
   @Test
   void should_keep_the_original_read_at_and_count_only_the_new_ones_when_marking_all_read() {
     List<Notification> alices = insertMany(ALICE, 3);
-    repository.markRead(alices.get(0).id(), T0.plusSeconds(5)).block();
+    repository.markRead(ALICE, alices.get(0).id(), T0.plusSeconds(5)).block();
 
     Long changed = repository.markAllRead(ALICE, T0.plusSeconds(99)).block();
 
