@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+index 2da8408..c31f5a2 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+@@ -109,7 +109,7 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
+               .map(tick -> (StreamEvent) new StreamEvent.Heartbeat())
+               // A client that is not reading must not be failed by a heartbeat it cannot take: the
+               // missed ones are simply not needed, and the notification buffer decides its fate.
+-              .onBackpressureDrop()
++              // MUTATION: no onBackpressureDrop, a heartbeat the client cannot take fails the stream
+               .takeUntilOther(ended.asMono());
+       // Prefetch 1: the pipeline holds at most one notification beyond the bounded live buffer,
+       // so the capacity means what it says (the default of 32 would hide most of an overflow).

@@ -22,6 +22,15 @@ docs/mutations/notification/run.sh 01     # una
 | 09-insert-without-on-conflict | la insercion pierde `ON CONFLICT DO NOTHING`: una reentrega es un error en vez de un no-op | 5 | R2dbcNotificationRepositoryContractIT, RecordingOverR2dbcIT |
 | 10-mark-read-overwrites-in-sql | el `UPDATE` pierde el `COALESCE`: marcar leida de nuevo pisa el `readAt` original | 2 | R2dbcNotificationRepositoryContractIT |
 | 11-mark-read-ignores-the-owner-in-sql | el `UPDATE` ignora `user_id`: la notificacion ajena se marca leida | 1 | R2dbcNotificationRepositoryContractIT |
+| 12-stream-merge-without-prefetch-1 | `merge` con el prefetch por defecto (32): absorbe elementos y esconde el desbordamiento del buffer acotado | 3 | StreamLeakTest, StreamNotificationsServiceTest |
+| 13-stream-heartbeat-without-backpressure-drop | un latido que el cliente no puede tomar hace fallar el stream | 1 | StreamNotificationsServiceTest |
+| 14-mark-all-read-without-user-filter | `markAllRead` sin filtro de `user_id`: marca las de todos | 2 | R2dbcNotificationRepositoryContractIT |
+| 15-list-without-user-filter | el listado y su total sin filtro de `user_id` | 4 | R2dbcNotificationRepositoryContractIT |
+| 16-unread-count-without-user-filter | el contador de no leidas sin filtro de `user_id` | 3 | R2dbcNotificationRepositoryContractIT, StreamsAndPoolIT |
+
+Las mutaciones 11, 14, 15 y 16 las detecta, entre otros, el test de dos usuarios con datos mezclados
+(`should_keep_every_operation_inside_the_users_own_data_...`), que cubre contador, listado, marcar leida y
+marcar todas.
 
 Resultado medido el 2026-11-28 sobre el hito N4 (dominio, aplicacion y persistencia). Las 09-11 necesitan
 Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.

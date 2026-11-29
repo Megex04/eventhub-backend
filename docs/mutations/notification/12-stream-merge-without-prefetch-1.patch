@@ -1,0 +1,14 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+index 2da8408..e725584 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+@@ -113,8 +113,7 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
+               .takeUntilOther(ended.asMono());
+       // Prefetch 1: the pipeline holds at most one notification beyond the bounded live buffer,
+       // so the capacity means what it says (the default of 32 would hide most of an overflow).
+-      return Flux.<StreamEvent>merge(
+-              1,
++      return Flux.<StreamEvent>merge( // MUTATION: default prefetch hides the overflow
+               notifications.cast(StreamEvent.class).doOnTerminate(ended::tryEmitEmpty),
+               heartbeats,
+               live.overflow())

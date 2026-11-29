@@ -450,6 +450,20 @@ class StreamNotificationsServiceTest {
     assertThat(env.broadcaster.subscribers()).isZero();
   }
 
+  @Test
+  void should_keep_the_stream_open_when_the_client_does_not_read_and_heartbeats_keep_ticking() {
+    // A client with no demand for five minutes: fifteen heartbeats come due and cannot be taken.
+    StepVerifier.withVirtualTime(() -> eventsOf(ALICE, OptionalLong.empty(), FAR), 0)
+        .expectSubscription()
+        .expectNoEvent(Duration.ofMinutes(5))
+        .thenRequest(1)
+        .expectNext(new Heartbeat())
+        .thenCancel()
+        .verify();
+
+    assertThat(env.slots.totalActive()).isZero();
+  }
+
   // ---- helpers ----
 
   private TestSubscriber<StreamEvent> open(UUID user, OptionalLong lastEventId) {

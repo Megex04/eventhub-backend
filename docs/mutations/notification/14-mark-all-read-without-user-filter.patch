@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
+index ff8093b..e28397b 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
+@@ -95,7 +95,7 @@ public class R2dbcNotificationRepository implements NotificationRepository {
+   @Override
+   public Mono<Long> markAllRead(UUID userId, Instant readAt) {
+     return client
+-        .sql("UPDATE notification SET read_at = $2 WHERE user_id = $1 AND read_at IS NULL")
++        .sql("UPDATE notification SET read_at = $2 WHERE $1::uuid IS NOT NULL AND read_at IS NULL") // MUTATION: no user filter
+         .bind(0, userId)
+         .bind(1, readAt)
+         .fetch()

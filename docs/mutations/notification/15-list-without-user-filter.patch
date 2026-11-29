@@ -1,0 +1,22 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
+index ff8093b..ab99251 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
+@@ -124,7 +124,7 @@ public class R2dbcNotificationRepository implements NotificationRepository {
+             .sql(
+                 "SELECT "
+                     + COLUMNS
+-                    + " FROM notification WHERE user_id = $1"
++                    + " FROM notification WHERE $1::uuid IS NOT NULL" // MUTATION: no user filter
+                     + filter
+                     + " ORDER BY cursor DESC LIMIT $2 OFFSET $3")
+             .bind(0, userId)
+@@ -135,7 +135,7 @@ public class R2dbcNotificationRepository implements NotificationRepository {
+             .collectList();
+     Mono<Long> total =
+         client
+-            .sql("SELECT count(*) AS total FROM notification WHERE user_id = $1" + filter)
++            .sql("SELECT count(*) AS total FROM notification WHERE $1::uuid IS NOT NULL" + filter)
+             .bind(0, userId)
+             .map(row -> row.get("total", Long.class))
+             .one();

@@ -397,6 +397,43 @@ public abstract class NotificationRepositoryContract {
     assertThat(missed).hasSize(3).extracting(Notification::userId).containsOnly(ALICE);
   }
 
+  // ---- two users with mixed data: no operation crosses over ----
+
+  @Test
+  void
+      should_keep_every_operation_inside_the_users_own_data_when_two_users_have_mixed_notifications() {
+    // Interleaved on purpose, so a missing user filter cannot hide behind an ordering accident.
+    Notification a1 = insert(ALICE, "a-1");
+    Notification b1 = insert(BOB, "b-1");
+    Notification b2 = insert(BOB, "b-2");
+    Notification a2 = insert(ALICE, "a-2");
+    Notification b3 = insert(BOB, "b-3");
+    Notification a3 = insert(ALICE, "a-3");
+    Notification b4 = insert(BOB, "b-4");
+    repository.markRead(ALICE, a2.id(), T0.plusSeconds(1)).block();
+    repository.markRead(BOB, b3.id(), T0.plusSeconds(2)).block();
+
+    // counter
+    assertThat(repository.countUnread(ALICE).block()).isEqualTo(2);
+    assertThat(repository.countUnread(BOB).block()).isEqualTo(3);
+    // listing, all and unread only
+    assertThat(page(ALICE, false, 0, 50).content())
+        .extracting(Notification::id)
+        .containsExactly(a3.id(), a2.id(), a1.id());
+    assertThat(page(BOB, true, 0, 50).content())
+        .extracting(Notification::id)
+        .containsExactly(b4.id(), b2.id(), b1.id());
+    assertThat(page(ALICE, true, 0, 50).totalElements()).isEqualTo(2);
+    // mark read: somebody else's notification is as if it did not exist
+    StepVerifier.create(repository.markRead(ALICE, b1.id(), T0.plusSeconds(3))).verifyComplete();
+    assertThat(repository.findById(b1.id()).block().isRead()).isFalse();
+    // mark all read: only Alice's two unread ones change, and Bob keeps his three
+    assertThat(repository.markAllRead(ALICE, T0.plusSeconds(4)).block()).isEqualTo(2);
+    assertThat(repository.countUnread(ALICE).block()).isZero();
+    assertThat(repository.countUnread(BOB).block()).isEqualTo(3);
+    assertThat(repository.findById(b2.id()).block().isRead()).isFalse();
+  }
+
   // ---- helpers ----
 
   protected Notification insert(UUID userId, String messageId) {
