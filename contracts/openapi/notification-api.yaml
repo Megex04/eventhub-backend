@@ -303,6 +303,11 @@ components:
           schema: { $ref: '#/components/schemas/ProblemDetail' }
     TooManyStreams:
       description: Se supero el maximo de streams simultaneos del usuario (`type = too-many-streams`)
+      headers:
+        Retry-After:
+          description: Segundos que el cliente debe esperar antes de volver a abrir un stream
+          required: true
+          schema: { type: integer, minimum: 1, example: 5 }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/ProblemDetail' }
