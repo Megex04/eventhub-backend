@@ -27,10 +27,16 @@ docs/mutations/notification/run.sh 01     # una
 | 14-mark-all-read-without-user-filter | `markAllRead` sin filtro de `user_id`: marca las de todos | 2 | R2dbcNotificationRepositoryContractIT |
 | 15-list-without-user-filter | el listado y su total sin filtro de `user_id` | 4 | R2dbcNotificationRepositoryContractIT |
 | 16-unread-count-without-user-filter | el contador de no leidas sin filtro de `user_id` | 3 | R2dbcNotificationRepositoryContractIT, StreamsAndPoolIT |
+| 17-subscribe-timer-not-cancelled-on-subscribe | el temporizador de `subscribeWithin` no se cancela al suscribirse el stream | 1 | StreamNotificationsServiceTest |
+| 18-any-subject-is-accepted | cualquier `sub` se acepta como `userId`, aunque no sea un UUID | 2 | SecurityIT |
+| 19-the-500-leaks-the-exception-message | el 500 devuelve el mensaje de la excepcion en el ProblemDetail | 4 | CorrelationIdIT, ProblemHandlerIT |
+| 20-429-without-retry-after | el 429 de `too-many-streams` sale sin la cabecera `Retry-After` | 1 | ProblemHandlerIT |
+| 21-correlation-id-not-in-the-context | el filtro no escribe el `correlationId` en el Reactor Context: el log no lo lleva al MDC | 1 | CorrelationIdIT |
 
 Las mutaciones 11, 14, 15 y 16 las detecta, entre otros, el test de dos usuarios con datos mezclados
 (`should_keep_every_operation_inside_the_users_own_data_...`), que cubre contador, listado, marcar leida y
 marcar todas.
 
-Resultado medido el 2026-11-28 sobre el hito N4 (dominio, aplicacion y persistencia). Las 09-11 necesitan
-Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.
+Resultado medido el 2026-11-28 sobre el hito N4 (dominio, aplicacion y persistencia) y el 2026-11-29 para
+las 17-21 sobre N5a (errores, seguridad y correlacion; las 17, 20 y 21 las rompe un solo test cada una). Las 09-11 y
+las 18-21 necesitan Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.

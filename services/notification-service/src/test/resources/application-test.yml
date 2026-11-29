@@ -1,5 +1,12 @@
-# The test profile serves the actuator on the same port as the API, as the local profile does, so
-# WebTestClient can reach it. The separate management port is exercised by its own test.
+# The test profile puts the actuator on a random port of its own: tests start several cached
+# contexts in one JVM, so a fixed management port would collide. ManagementPortIT checks what the
+# actuator exposes there; the local profile serves it on the API port instead.
 management:
   server:
-    port: 8084
+    port: 0
+
+spring:
+  rabbitmq:
+    # The broker is not used by the web tests (no consumer yet): the properties only have to exist.
+    username: test
+    password: test

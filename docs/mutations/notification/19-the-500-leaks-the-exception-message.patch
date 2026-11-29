@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java
+index 7c6fcfe..1ef948f 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java
+@@ -110,7 +110,7 @@ class ProblemExceptionHandler implements ErrorWebExceptionHandler {
+               "forbidden",
+               "Forbidden",
+               "You are not allowed to do this");
+-      default -> unexpected(exchange, error);
++      default -> problem(exchange, HttpStatus.INTERNAL_SERVER_ERROR, "internal-error", "Internal server error", String.valueOf(error.getMessage())); // MUTATION: the message of the exception leaks
+     };
+   }
+ 

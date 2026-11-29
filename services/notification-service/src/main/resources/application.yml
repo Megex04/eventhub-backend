@@ -14,6 +14,9 @@ spring:
     password: ${DB_PASSWORD}
   jackson:
     default-property-inclusion: non_null
+  reactor:
+    # Copies the correlation id between the Reactor Context and the MDC on every thread hop.
+    context-propagation: auto
   # Broker connection comes from the environment; credentials have no default on purpose.
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
@@ -31,6 +34,9 @@ spring:
 
 server:
   port: 8084
+  compression:
+    # An event stream must never be compressed: a compressor buffers, and a client would see nothing.
+    enabled: false
 
 management:
   server:
@@ -73,3 +79,14 @@ logging:
   structured:
     format:
       console: logstash
+
+# Tunables of the service (see NotificationProperties). Validated at startup: a bad value stops it.
+eventhub:
+  notification:
+    streams:
+      max-per-user: 5
+      resume-page-size: 500
+      live-buffer-capacity: 1000
+      heartbeat-interval: 20s
+      subscribe-within: 15s
+      retry-after: 5s

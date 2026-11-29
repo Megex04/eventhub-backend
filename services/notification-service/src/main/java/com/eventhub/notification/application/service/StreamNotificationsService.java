@@ -74,24 +74,37 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
     }
   }
 
-  /** A stream and the slot it holds; the slot is freed however the stream ends, or on close(). */
+  /**
+   * A stream and the slot it holds; the slot is freed however the stream ends, or on close(). If
+   * nobody subscribes to the events within {@code subscribeWithin} (the response was never
+   * written), a guard gives the slot back; subscribing cancels the guard.
+   */
   private final class HeldStream implements OpenStream {
 
     private final Command command;
     private final Slot slot;
+    private final Disposable unsubscribedGuard;
 
     private HeldStream(Command command, Slot slot) {
       this.command = command;
       this.slot = slot;
+      this.unsubscribedGuard =
+          Mono.delay(policy.subscribeWithin()).subscribe(tick -> slot.release());
     }
 
     @Override
     public Flux<StreamEvent> events() {
-      return Flux.defer(this::build).doFinally(signal -> slot.release());
+      return Flux.defer(
+              () -> {
+                unsubscribedGuard.dispose();
+                return build();
+              })
+          .doFinally(signal -> slot.release());
     }
 
     @Override
     public void close() {
+      unsubscribedGuard.dispose();
       slot.release();
     }
 

@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+index 5953b71..1a0cc42 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+@@ -96,7 +96,7 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
+     public Flux<StreamEvent> events() {
+       return Flux.defer(
+               () -> {
+-                unsubscribedGuard.dispose();
++                // MUTATION: the subscribeWithin timer is not cancelled when the stream is subscribed
+                 return build();
+               })
+           .doFinally(signal -> slot.release());

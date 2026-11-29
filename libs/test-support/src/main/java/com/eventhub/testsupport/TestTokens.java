@@ -16,6 +16,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.jwt.NimbusReactiveJwtDecoder;
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder;
 
 /**
  * Signed JWTs shaped like the ones Keycloak issues, so the tests go through the real decoder
@@ -44,10 +46,22 @@ public final class TestTokens {
     return NimbusJwtDecoder.withSecretKey(TOKEN_KEY).macAlgorithm(MacAlgorithm.HS256).build();
   }
 
+  /** The same check for a reactive resource server (WebFlux). */
+  public static ReactiveJwtDecoder reactiveJwtDecoder() {
+    return NimbusReactiveJwtDecoder.withSecretKey(TOKEN_KEY)
+        .macAlgorithm(MacAlgorithm.HS256)
+        .build();
+  }
+
   // ---- customers: no role claim ----
 
   public static String forUser(UUID userId) {
     return signed(ENCODER, userId.toString(), null, Duration.ofMinutes(15));
+  }
+
+  /** A token that stays valid for {@code lifetime} only (to test what happens when it expires). */
+  public static String forUser(UUID userId, Duration lifetime) {
+    return signed(ENCODER, userId.toString(), null, lifetime);
   }
 
   /** Valid signature, but the subject is not a UUID: it cannot own anything. */

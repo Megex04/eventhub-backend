@@ -464,6 +464,57 @@ class StreamNotificationsServiceTest {
     assertThat(env.slots.totalActive()).isZero();
   }
 
+  // ---- a slot taken but never used is given back (the response was never written) ----
+
+  @Test
+  void should_free_the_slot_when_nobody_subscribes_to_the_stream_within_the_limit() {
+    StepVerifier.withVirtualTime(
+            () -> env.streams().open(new Command(ALICE, OptionalLong.empty(), FAR)))
+        .expectNextCount(1)
+        .then(() -> assertThat(env.slots.active(ALICE)).isEqualTo(1))
+        .thenAwait(Duration.ofSeconds(14))
+        .then(() -> assertThat(env.slots.active(ALICE)).isEqualTo(1))
+        .thenAwait(Duration.ofSeconds(1))
+        .then(() -> assertThat(env.slots.active(ALICE)).isZero())
+        .verifyComplete();
+  }
+
+  @Test
+  void should_keep_the_slot_and_the_stream_open_when_it_was_subscribed_and_60_seconds_pass() {
+    StepVerifier.withVirtualTime(() -> eventsOf(ALICE, OptionalLong.empty(), FAR))
+        .expectSubscription()
+        .thenAwait(Duration.ofSeconds(60))
+        // Three heartbeats (20, 40, 60 s): the stream lives on, and so does its slot.
+        .expectNextCount(3)
+        .then(() -> assertThat(env.slots.active(ALICE)).isEqualTo(1))
+        .thenCancel()
+        .verify();
+
+    assertThat(env.slots.active(ALICE)).isZero();
+  }
+
+  @Test
+  void should_not_free_a_slot_twice_when_the_stream_is_closed_and_the_limit_passes() {
+    openMany(ALICE, 2);
+    StepVerifier.withVirtualTime(() ->
+            env.streams()
+                .open(new Command(ALICE, OptionalLong.empty(), FAR))
+                .doOnNext(OpenStream::close))
+        .expectNextCount(1)
+        .thenAwait(Duration.ofSeconds(30))
+        .verifyComplete();
+
+    assertThat(env.slots.active(ALICE)).isEqualTo(2);
+  }
+
+  @Test
+  void should_use_the_default_limits_when_the_policy_has_only_the_three_main_values() {
+    StreamPolicy policy = new StreamPolicy(500, 100, Duration.ofSeconds(20));
+
+    assertThat(policy.subscribeWithin()).isEqualTo(Duration.ofSeconds(15));
+    assertThat(policy.retryAfter()).isEqualTo(Duration.ofSeconds(5));
+  }
+
   // ---- helpers ----
 
   private TestSubscriber<StreamEvent> open(UUID user, OptionalLong lastEventId) {
