@@ -1,0 +1,15 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java b/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java
+index 52ba1cc..da403e4 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java
+@@ -76,9 +76,7 @@ public final class Notification {
+    */
+   public boolean markReadBy(UUID requesterId, Clock clock) {
+     Validation.requiredId("requesterId", requesterId);
+-    if (!isOwnedBy(requesterId)) {
+-      throw new NotificationNotFoundException(id);
+-    }
++    // MUTATION: markReadBy skips the ownership check
+     return markRead(clock);
+   }
+ 

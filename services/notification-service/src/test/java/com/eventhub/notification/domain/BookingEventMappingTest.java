@@ -19,6 +19,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -179,6 +180,74 @@ class BookingEventMappingTest {
             ((NotificationPayload.BookingConfirmed) mapped("BookingConfirmed", data).payload())
                 .total())
         .isEqualTo(Money.of("150.00", "PEN"));
+  }
+
+  // ---- amounts travel as decimal strings: no float ever touches them ----
+
+  @ParameterizedTest
+  @CsvSource({"10.10,10.10", "0.10,0.10", "0.1,0.10", "1234567.80,1234567.80", "0.01,0.01"})
+  void should_keep_the_decimal_text_of_an_amount_exactly_up_to_the_payload(
+      String sent, String expected) {
+    Map<String, Object> data = confirmedData();
+    data.put("total", Map.of("amount", sent, "currency", "PEN"));
+
+    NotificationPayload.BookingConfirmed payload =
+        (NotificationPayload.BookingConfirmed) mapped("BookingConfirmed", data).payload();
+
+    assertThat(payload.total().amount().toPlainString()).isEqualTo(expected);
+  }
+
+  @Test
+  void should_keep_the_refunded_amount_as_the_exact_decimal_text_too() {
+    Map<String, Object> data = refundedData("BOOKING_CANCELLED");
+    data.put("amount", Map.of("amount", "10.10", "currency", "PEN"));
+
+    NotificationPayload.PaymentRefunded payload =
+        (NotificationPayload.PaymentRefunded) mapped("BookingPaymentRefunded", data).payload();
+
+    assertThat(payload.amount().amount().toPlainString()).isEqualTo("10.10");
+  }
+
+  @ParameterizedTest
+  @ValueSource(doubles = {10.1, 0.1, 150.0})
+  void should_reject_an_amount_that_arrives_as_a_number_instead_of_a_string(double sent) {
+    Map<String, Object> data = confirmedData();
+    data.put("total", Map.of("amount", sent, "currency", "PEN"));
+
+    assertThatThrownBy(() -> map("BookingConfirmed", data))
+        .isInstanceOf(InvalidValueException.class)
+        .hasFieldOrPropertyWithValue("field", "amount");
+  }
+
+  // ---- only a whitelist of fields per type is copied, never the whole data ----
+
+  @ParameterizedTest
+  @MethodSource("payloadFieldsPerType")
+  void should_copy_only_the_whitelisted_fields_of_each_type(
+      String type, List<String> expectedComponents) {
+    Map<String, Object> data = dataFor(type);
+    data.put("email", "someone@example.com");
+    data.put("cardToken", "tok_secret");
+    data.put("internalNote", "do not forward");
+
+    NotificationPayload payload = mapped(type, data).payload();
+
+    assertThat(
+            java.util.Arrays.stream(payload.getClass().getRecordComponents())
+                .map(java.lang.reflect.RecordComponent::getName))
+        .containsExactlyInAnyOrderElementsOf(expectedComponents);
+    assertThat(payload.toString()).doesNotContain("someone@example.com", "tok_secret", "do not");
+  }
+
+  @Test
+  void should_not_put_the_user_id_inside_the_payload_because_the_notification_already_has_it() {
+    for (String type :
+        List.of(
+            "BookingConfirmed", "BookingExpired", "BookingCancelled", "BookingPaymentRefunded")) {
+      NotificationPayload payload = mapped(type, dataFor(type)).payload();
+
+      assertThat(payload.toString()).doesNotContain(USER.toString());
+    }
   }
 
   // ---- ... and fails, naming the field, when something it needs is missing or malformed ----
@@ -374,6 +443,19 @@ class BookingEventMappingTest {
           default -> throw new IllegalArgumentException(type);
         };
     return data;
+  }
+
+  /** The fields each payload exposes: the ones of the OpenAPI {@code *Payload} schemas. */
+  static Stream<Arguments> payloadFieldsPerType() {
+    return Stream.of(
+        Arguments.of(
+            "BookingConfirmed",
+            List.of("bookingId", "eventId", "paymentId", "total", "confirmedAt")),
+        Arguments.of("BookingExpired", List.of("bookingId", "eventId", "expiredAt")),
+        Arguments.of("BookingCancelled", List.of("bookingId", "eventId", "reason", "cancelledAt")),
+        Arguments.of(
+            "BookingPaymentRefunded",
+            List.of("bookingId", "eventId", "paymentId", "amount", "reason", "refundedAt")));
   }
 
   /**

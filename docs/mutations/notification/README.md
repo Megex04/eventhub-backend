@@ -12,6 +12,7 @@ docs/mutations/notification/run.sh 01     # una
 | Mutacion | Que rompe | Tests que fallan | Clases que la detectan |
 |---|---|---|---|
 | 01-mark-read-overwrites-read-at | `markRead` ya no conserva el `readAt` original: cada llamada lo pisa | 3 | NotificationTest |
+| 02-mark-read-by-skips-ownership-check | `markReadBy` no comprueba el propietario: una notificacion ajena se marca leida | 3 | NotificationTest |
 
 Resultado medido el 2026-11-27 sobre el hito N2 (dominio). Las mutaciones de idempotencia y de orden de
 publicacion del consumidor llegan con el hito N6, cuando exista algo contra lo que ejecutarlas.
