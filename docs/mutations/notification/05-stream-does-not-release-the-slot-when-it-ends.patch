@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+index 2da8408..5f1e4ab 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+@@ -87,7 +87,7 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
+ 
+     @Override
+     public Flux<StreamEvent> events() {
+-      return Flux.defer(this::build).doFinally(signal -> slot.release());
++      return Flux.defer(this::build); // MUTATION: the slot is not released when the stream ends
+     }
+ 
+     @Override

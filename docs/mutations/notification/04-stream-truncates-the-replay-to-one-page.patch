@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+index 2da8408..7c908b5 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+@@ -143,7 +143,7 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
+         .collectList()
+         .flatMapMany(page -> {
+           Flux<Notification> current = Flux.fromIterable(page);
+-          if (page.size() < policy.resumePageSize()) {
++          if (page.size() < policy.resumePageSize() || true) { // MUTATION: replay truncated to one page
+             return current;
+           }
+           long last = page.get(page.size() - 1).cursor();

@@ -1,0 +1,43 @@
+package com.eventhub.notification.infrastructure.adapter.out.live;
+
+import com.eventhub.notification.application.port.out.NotificationBroadcaster;
+import com.eventhub.notification.domain.Notification;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
+import reactor.core.publisher.Sinks;
+
+/**
+ * In-memory fan-out of a single instance (ADR 0011): one hot sink, and each subscriber filters its
+ * own user's notifications. Nothing is kept for late subscribers, and a user never sees another
+ * user's notification because the filter is applied per subscription.
+ */
+public final class SinkNotificationBroadcaster implements NotificationBroadcaster {
+
+  private final Sinks.Many<Notification> sink = Sinks.many().multicast().directBestEffort();
+  private final AtomicInteger subscribers = new AtomicInteger();
+
+  @Override
+  public Mono<Void> publish(Notification notification) {
+    return Mono.fromRunnable(() -> emit(notification));
+  }
+
+  @Override
+  public Flux<Notification> subscribe(UUID userId) {
+    return sink.asFlux()
+        .filter(notification -> notification.userId().equals(userId))
+        .doOnSubscribe(subscription -> subscribers.incrementAndGet())
+        .doFinally(signal -> subscribers.decrementAndGet());
+  }
+
+  /** Streams subscribed right now: 0 once every stream is closed (a leak shows up here). */
+  public int subscribers() {
+    return subscribers.get();
+  }
+
+  /** Emissions must not overlap; the result (no subscriber, slow subscriber) is not an error. */
+  private synchronized void emit(Notification notification) {
+    sink.tryEmitNext(notification);
+  }
+}

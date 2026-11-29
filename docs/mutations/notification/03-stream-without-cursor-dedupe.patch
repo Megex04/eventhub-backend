@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+index 2da8408..c8970ea 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+@@ -185,7 +185,7 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
+ 
+     /** What was buffered and what comes next, minus whatever was already sent. */
+     Flux<Notification> drain(AtomicLong lastSent) {
+-      return buffer.asFlux().filter(notification -> notification.cursor() > lastSent.get());
++      return buffer.asFlux(); // MUTATION: no dedupe by cursor
+     }
+ 
+     /**
