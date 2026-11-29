@@ -52,6 +52,15 @@ public record StreamPolicy(
         DEFAULT_RETRY_AFTER);
   }
 
+  /**
+   * {@code retryAfter} in whole seconds, rounded up: rounding down would send the client back
+   * before the time it was asked to wait.
+   */
+  public long retryAfterSeconds() {
+    long seconds = retryAfter.toSeconds();
+    return retryAfter.minusSeconds(seconds).isZero() ? seconds : seconds + 1;
+  }
+
   private static void requirePositive(String name, Duration value) {
     if (value == null || value.isZero() || value.isNegative()) {
       throw new IllegalArgumentException(name + " must be positive");

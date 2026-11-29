@@ -2,27 +2,27 @@ package com.eventhub.notification.infrastructure.adapter.in.web;
 
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.web.server.ServerAuthenticationEntryPoint;
-import org.springframework.security.web.server.authorization.ServerAccessDeniedHandler;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 /**
- * 401 and 403 raised inside the security chain never reach a controller, so they are rendered here,
- * as the same problem+json every other failure uses. The reason a token was rejected (expired, bad
+ * A 401 raised inside the security chain never reaches a controller, so it is rendered here, as the
+ * same problem+json every other failure uses. The reason a token was rejected (expired, bad
  * signature, subject that is not a UUID) is not told to the client: only that it is not valid.
+ *
+ * <p>There is no 403 handler on purpose: every authenticated user may use the whole API (no roles,
+ * no method security), so the chain has no rule that can deny a user it has already authenticated.
  */
 @Component
-public class ProblemSecurityHandlers
-    implements ServerAuthenticationEntryPoint, ServerAccessDeniedHandler {
+public class ProblemAuthenticationEntryPoint implements ServerAuthenticationEntryPoint {
 
   private final ProblemWriter writer;
 
-  ProblemSecurityHandlers(ProblemWriter writer) {
+  ProblemAuthenticationEntryPoint(ProblemWriter writer) {
     this.writer = writer;
   }
 
@@ -39,19 +39,6 @@ public class ProblemSecurityHandlers
             "A valid bearer token is required",
             exchange),
         headers);
-  }
-
-  @Override
-  public Mono<Void> handle(ServerWebExchange exchange, AccessDeniedException error) {
-    return writer.write(
-        exchange,
-        ProblemWriter.problem(
-            HttpStatus.FORBIDDEN,
-            "forbidden",
-            "Forbidden",
-            "You are not allowed to do this",
-            exchange),
-        new HttpHeaders());
   }
 
   /**

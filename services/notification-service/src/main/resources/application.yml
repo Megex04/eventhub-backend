@@ -40,8 +40,9 @@ server:
 
 management:
   server:
-    # Actuator on its own port, away from the public API. The local and test profiles put it
-    # back on the server port so it is easy to reach and to test.
+    # Actuator on its own port, away from the public API. The local profile puts it back on the
+    # server port so it is easy to reach; the test profile gives it a random port of its own,
+    # because several cached contexts share one JVM and a fixed port would collide.
     port: 8085
   tracing:
     sampling:

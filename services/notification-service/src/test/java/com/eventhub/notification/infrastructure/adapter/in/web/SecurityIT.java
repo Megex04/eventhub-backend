@@ -112,6 +112,8 @@ class SecurityIT {
         .jsonPath("$.detail")
         .isEqualTo("A valid bearer token is required")
         .jsonPath("$.instance")
-        .isNotEmpty();
+        .isNotEmpty()
+        .jsonPath("$.traceId")
+        .value(String.class, id -> assertThat(id).matches(ProblemHandlerIT.TRACE_ID));
   }
 }

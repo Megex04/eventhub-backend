@@ -515,6 +515,24 @@ class StreamNotificationsServiceTest {
     assertThat(policy.retryAfter()).isEqualTo(Duration.ofSeconds(5));
   }
 
+  @Test
+  void should_tell_the_client_the_whole_seconds_it_must_wait_when_retry_after_is_exact() {
+    assertThat(policyWithRetryAfter(Duration.ofSeconds(7)).retryAfterSeconds()).isEqualTo(7);
+    assertThat(policyWithRetryAfter(Duration.ofSeconds(1)).retryAfterSeconds()).isEqualTo(1);
+  }
+
+  @Test
+  void should_round_the_wait_up_when_retry_after_has_a_fraction_of_a_second() {
+    // Rounding down would send the client back before the time it was asked to wait.
+    assertThat(policyWithRetryAfter(Duration.ofMillis(1500)).retryAfterSeconds()).isEqualTo(2);
+    assertThat(policyWithRetryAfter(Duration.ofMillis(1001)).retryAfterSeconds()).isEqualTo(2);
+  }
+
+  private static StreamPolicy policyWithRetryAfter(Duration retryAfter) {
+    return new StreamPolicy(
+        500, 100, Duration.ofSeconds(20), StreamPolicy.DEFAULT_SUBSCRIBE_WITHIN, retryAfter);
+  }
+
   // ---- helpers ----
 
   private TestSubscriber<StreamEvent> open(UUID user, OptionalLong lastEventId) {

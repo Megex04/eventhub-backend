@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.eventhub.notification.support.LogCapture;
 import com.eventhub.notification.support.WebTest;
 import com.eventhub.testsupport.TestTokens;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -24,6 +25,10 @@ import org.springframework.test.web.reactive.server.WebTestClient.ResponseSpec;
 class ProblemHandlerIT {
 
   private static final String TYPE = "https://eventhub.dev/problems/";
+
+  /** A W3C trace id: 32 lowercase hex digits, not the all-zero id of an empty span. */
+  static final String TRACE_ID = "(?!0{32})[0-9a-f]{32}";
+
   private static final UUID USER = UUID.fromString("00000000-0000-4000-8000-0000000000a1");
 
   @Autowired private WebTestClient client;
@@ -98,16 +103,45 @@ class ProblemHandlerIT {
   }
 
   @Test
-  void should_not_leak_the_exception_or_a_stack_or_a_trace_id_when_the_answer_is_a_500() {
+  void should_not_leak_the_exception_or_a_stack_when_the_answer_is_a_500() {
     String raw = get("/probe/boom").expectBody(String.class).returnResult().getResponseBody();
 
     assertThat(raw)
         .doesNotContain("secret-internal-detail")
         .doesNotContain("IllegalStateException")
         .doesNotContain("at com.")
-        .doesNotContain("stackTrace")
-        .doesNotContain("traceId")
-        .doesNotContain("correlationId");
+        .doesNotContain("stackTrace");
+  }
+
+  @Test
+  void should_answer_the_correlation_id_in_the_header_when_the_answer_is_a_500() {
+    UUID correlationId = UUID.randomUUID();
+
+    client
+        .get()
+        .uri("/probe/boom")
+        .header("X-Correlation-Id", correlationId.toString())
+        .headers(h -> h.setBearerAuth(TestTokens.forUser(USER)))
+        .exchange()
+        .expectStatus()
+        .is5xxServerError()
+        .expectHeader()
+        .valueEquals("X-Correlation-Id", correlationId.toString());
+  }
+
+  @Test
+  void should_log_the_same_trace_id_the_body_carries_when_something_unexpected_happens() {
+    try (LogCapture log = LogCapture.of(ProblemExceptionHandler.class)) {
+      Map<?, ?> body = get("/probe/boom").expectBody(Map.class).returnResult().getResponseBody();
+
+      assertThat(body).isNotNull();
+      String traceId = String.valueOf(body.get("traceId"));
+      assertThat(traceId).matches(TRACE_ID);
+      assertThat(log.events())
+          .isNotEmpty()
+          .allSatisfy(
+              event -> assertThat(event.getMDCPropertyMap()).containsEntry("traceId", traceId));
+    }
   }
 
   @Test
@@ -125,7 +159,8 @@ class ProblemHandlerIT {
   }
 
   @Test
-  void should_carry_the_correlation_id_in_the_header_and_never_in_the_body_when_a_request_fails() {
+  void
+      should_carry_the_correlation_id_in_the_header_and_the_trace_id_in_the_body_when_a_request_fails() {
     UUID correlationId = UUID.randomUUID();
 
     String raw =
@@ -141,7 +176,8 @@ class ProblemHandlerIT {
             .returnResult()
             .getResponseBody();
 
-    assertThat(raw).doesNotContain(correlationId.toString());
+    // The body carries the trace id (as in catalog and booking); the correlation id stays a header.
+    assertThat(raw).contains("\"traceId\"").doesNotContain(correlationId.toString());
   }
 
   @Test
@@ -179,6 +215,6 @@ class ProblemHandlerIT {
         .jsonPath("$.title")
         .isNotEmpty()
         .jsonPath("$.traceId")
-        .doesNotExist();
+        .value(String.class, id -> assertThat(id).matches(TRACE_ID));
   }
 }

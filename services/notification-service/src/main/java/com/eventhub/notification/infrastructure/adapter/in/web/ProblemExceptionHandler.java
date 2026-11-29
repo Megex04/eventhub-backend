@@ -18,7 +18,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.MethodNotAllowedException;
@@ -26,7 +25,6 @@ import org.springframework.web.server.NotAcceptableStatusException;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
 import org.springframework.web.server.ServerWebInputException;
-import org.springframework.web.server.UnsupportedMediaTypeStatusException;
 import reactor.core.publisher.Mono;
 
 /**
@@ -42,6 +40,7 @@ import reactor.core.publisher.Mono;
 class ProblemExceptionHandler implements ErrorWebExceptionHandler {
 
   private static final Logger log = LoggerFactory.getLogger(ProblemExceptionHandler.class);
+  private static final String TRACE_ID_KEY = "traceId";
 
   private final ProblemWriter writer;
   private final StreamPolicy policy;
@@ -88,13 +87,6 @@ class ProblemExceptionHandler implements ErrorWebExceptionHandler {
               "not-acceptable",
               "Not acceptable",
               "The resource cannot be served in the requested format");
-      case UnsupportedMediaTypeStatusException e ->
-          problem(
-              exchange,
-              HttpStatus.UNSUPPORTED_MEDIA_TYPE,
-              "unsupported-media-type",
-              "Unsupported media type",
-              "The content type of the request is not supported");
       case ResponseStatusException e -> byStatus(exchange, e.getStatusCode());
       case AuthenticationException e ->
           problem(
@@ -103,19 +95,12 @@ class ProblemExceptionHandler implements ErrorWebExceptionHandler {
               "unauthorized",
               "Unauthorized",
               "A valid bearer token is required");
-      case AccessDeniedException e ->
-          problem(
-              exchange,
-              HttpStatus.FORBIDDEN,
-              "forbidden",
-              "Forbidden",
-              "You are not allowed to do this");
       default -> unexpected(exchange, error);
     };
   }
 
   private ProblemDetail tooManyStreams(ServerWebExchange exchange, HttpHeaders headers) {
-    headers.set(HttpHeaders.RETRY_AFTER, Long.toString(policy.retryAfter().toSeconds()));
+    headers.set(HttpHeaders.RETRY_AFTER, Long.toString(policy.retryAfterSeconds()));
     return problem(
         exchange,
         HttpStatus.TOO_MANY_REQUESTS,
@@ -150,11 +135,13 @@ class ProblemExceptionHandler implements ErrorWebExceptionHandler {
   /**
    * Logged with its stack for the operators; the client gets none of it. This runs after the filter
    * chain has unwound, so the request's context is no longer around: the correlation id is taken
-   * from the response header the filter set at the start, and put in the MDC for the line.
+   * from the response header the filter set at the start and the trace id from the request's
+   * observation (the one the body carries), and both are put in the MDC for the line.
    */
   private ProblemDetail unexpected(ServerWebExchange exchange, Throwable error) {
     String correlationId = exchange.getResponse().getHeaders().getFirst(CorrelationIdFilter.HEADER);
     MDC.put(MdcCorrelationIdProvider.KEY, correlationId);
+    TraceIds.of(exchange).ifPresent(traceId -> MDC.put(TRACE_ID_KEY, traceId));
     try {
       log.error(
           "Unhandled failure on {} {}",
@@ -163,6 +150,7 @@ class ProblemExceptionHandler implements ErrorWebExceptionHandler {
           error);
     } finally {
       MDC.remove(MdcCorrelationIdProvider.KEY);
+      MDC.remove(TRACE_ID_KEY);
     }
     return internalError(exchange);
   }

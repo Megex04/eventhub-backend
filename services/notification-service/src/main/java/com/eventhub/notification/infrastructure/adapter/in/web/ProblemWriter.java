@@ -17,8 +17,9 @@ import reactor.core.publisher.Mono;
 /**
  * The one place that renders an RFC 9457 problem ({@code application/problem+json}). Errors that
  * come out of a controller, out of the security chain or out of the framework itself all end here,
- * so they all look the same. Never carries a stack trace, a message of an exception that was not
- * ours, or a payload.
+ * so they all look the same. Every problem carries the {@code traceId} of its request, like those
+ * of catalog and booking; the correlation id travels only in the {@code X-Correlation-Id} header.
+ * Never carries a stack trace, a message of an exception that was not ours, or a payload.
  */
 @Component
 public class ProblemWriter {
@@ -62,6 +63,7 @@ public class ProblemWriter {
       // Too late to say anything else: the connection is closed by whoever called us.
       return Mono.empty();
     }
+    TraceIds.of(exchange).ifPresent(traceId -> problem.setProperty("traceId", traceId));
     return ServerResponse.status(problem.getStatus())
         .headers(headers -> headers.putAll(extraHeaders))
         .contentType(MediaType.APPLICATION_PROBLEM_JSON)

@@ -1,6 +1,6 @@
 package com.eventhub.notification.infrastructure.config;
 
-import com.eventhub.notification.infrastructure.adapter.in.web.ProblemSecurityHandlers;
+import com.eventhub.notification.infrastructure.adapter.in.web.ProblemAuthenticationEntryPoint;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.context.annotation.Bean;
@@ -27,7 +27,7 @@ class SecurityConfig {
 
   @Bean
   SecurityWebFilterChain apiSecurityFilterChain(
-      ServerHttpSecurity http, ProblemSecurityHandlers problems) {
+      ServerHttpSecurity http, ProblemAuthenticationEntryPoint entryPoint) {
     return http.csrf(ServerHttpSecurity.CsrfSpec::disable)
         .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
         .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
@@ -38,12 +38,10 @@ class SecurityConfig {
                 .permitAll()
                 .anyExchange()
                 .authenticated())
-        .exceptionHandling(
-            handling -> handling.authenticationEntryPoint(problems).accessDeniedHandler(problems))
+        .exceptionHandling(handling -> handling.authenticationEntryPoint(entryPoint))
         .oauth2ResourceServer(resourceServer ->
             resourceServer
-                .authenticationEntryPoint(problems)
-                .accessDeniedHandler(problems)
+                .authenticationEntryPoint(entryPoint)
                 .jwt(jwt -> jwt.jwtAuthenticationConverter(subjectMustBeAUuid())))
         .build();
   }
