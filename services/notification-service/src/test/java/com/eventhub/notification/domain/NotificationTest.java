@@ -36,12 +36,12 @@ class NotificationTest {
   }
 
   @Test
-  void should_keep_the_source_message_id_on_the_draft_for_idempotent_insertion() {
+  void should_keep_the_source_message_id_on_the_draft_when_it_is_created() {
     assertThat(draft().sourceMessageId()).isEqualTo(MESSAGE_ID);
   }
 
   @Test
-  void should_take_the_type_from_the_payload_so_both_can_never_disagree() {
+  void should_take_the_type_from_the_payload_when_the_draft_is_created() {
     NotificationPayload expired =
         new NotificationPayload.BookingExpired(
             NotificationFixtures.BOOKING, NotificationFixtures.EVENT, T0);
@@ -51,7 +51,7 @@ class NotificationTest {
   }
 
   @Test
-  void should_reject_a_cursor_that_is_not_positive_because_identity_starts_at_one() {
+  void should_reject_the_cursor_when_it_is_not_positive() {
     assertThatThrownBy(() -> draft().persistedWith(0L))
         .isInstanceOf(InvalidValueException.class)
         .hasFieldOrPropertyWithValue("field", "cursor");
@@ -59,7 +59,7 @@ class NotificationTest {
   }
 
   @Test
-  void should_reject_a_draft_with_a_missing_part() {
+  void should_reject_the_draft_when_a_part_is_missing() {
     assertThatThrownBy(() -> NewNotification.of(null, USER, MESSAGE_ID, confirmed(), T0))
         .isInstanceOf(InvalidValueException.class);
     assertThatThrownBy(() -> NewNotification.of(ID, null, MESSAGE_ID, confirmed(), T0))
@@ -75,7 +75,7 @@ class NotificationTest {
   }
 
   @Test
-  void should_truncate_created_at_to_microseconds_because_that_is_what_the_database_keeps() {
+  void should_truncate_created_at_to_microseconds_when_it_has_nanoseconds() {
     Instant withNanos = Instant.parse("2026-12-01T10:00:00.123456789Z");
 
     NewNotification draft = NewNotification.of(ID, USER, MESSAGE_ID, confirmed(), withNanos);
@@ -86,7 +86,7 @@ class NotificationTest {
   // ---- restore (what the persistence adapter reads back) ----
 
   @Test
-  void should_restore_an_already_read_notification() {
+  void should_restore_a_read_notification_when_read_at_is_present() {
     Instant readAt = T0.plusSeconds(60);
 
     Notification restored = Notification.restore(ID, 7L, USER, confirmed(), T0, readAt);
@@ -151,7 +151,7 @@ class NotificationTest {
   }
 
   @Test
-  void should_truncate_read_at_to_microseconds_because_that_is_what_the_database_keeps() {
+  void should_truncate_read_at_to_microseconds_when_the_clock_has_nanoseconds() {
     Notification notification = unread(1L);
     Instant withNanos = T0.plusSeconds(1).plusNanos(123_456_789);
 
@@ -163,7 +163,7 @@ class NotificationTest {
   }
 
   @Test
-  void should_accept_a_clock_that_reads_exactly_the_creation_instant() {
+  void should_mark_read_when_the_clock_reads_exactly_the_creation_instant() {
     Notification notification = unread(1L);
 
     assertThat(notification.markRead(clockAt(T0))).isTrue();
@@ -192,7 +192,7 @@ class NotificationTest {
   }
 
   @Test
-  void should_fail_identically_for_a_foreign_notification_and_a_missing_one() {
+  void should_fail_identically_when_the_notification_is_foreign_or_missing() {
     Notification foreign = unread(1L);
 
     NotificationNotFoundException foreignFailure =
@@ -205,7 +205,7 @@ class NotificationTest {
   }
 
   @Test
-  void should_not_reveal_who_owns_a_foreign_notification_in_the_failure() {
+  void should_not_reveal_the_owner_when_a_foreign_notification_fails() {
     Notification foreign = unread(1L);
 
     NotificationNotFoundException failure =
@@ -216,7 +216,7 @@ class NotificationTest {
   }
 
   @Test
-  void should_report_who_owns_it_without_failing() {
+  void should_report_the_owner_when_asked_without_failing() {
     Notification notification = unread(1L);
 
     assertThat(notification.isOwnedBy(USER)).isTrue();
@@ -225,7 +225,7 @@ class NotificationTest {
   }
 
   @Test
-  void should_reject_a_missing_requester() {
+  void should_reject_the_request_when_the_requester_is_missing() {
     assertThatThrownBy(() -> unread(1L).markReadBy(null, clockAt(T0)))
         .isInstanceOf(InvalidValueException.class);
   }

@@ -35,7 +35,7 @@ class BookingEventMappingTest {
   // ---- the four events that do produce a notification ----
 
   @Test
-  void should_map_booking_confirmed_to_a_notification_for_the_user() {
+  void should_map_to_a_notification_for_the_user_when_a_confirmation_arrives() {
     Outcome outcome = map("BookingConfirmed", confirmedData());
 
     assertThat(outcome).isInstanceOf(Outcome.Mapped.class);
@@ -52,7 +52,7 @@ class BookingEventMappingTest {
   }
 
   @Test
-  void should_map_booking_expired() {
+  void should_map_to_booking_expired_when_an_expiration_arrives() {
     NewNotification draft =
         mapped(
             "BookingExpired",
@@ -69,7 +69,7 @@ class BookingEventMappingTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"USER_REQUEST", "EVENT_CANCELLED"})
-  void should_map_booking_cancelled_with_its_reason(String reason) {
+  void should_map_to_booking_cancelled_with_its_reason_when_a_cancellation_arrives(String reason) {
     NewNotification draft =
         mapped(
             "BookingCancelled",
@@ -89,7 +89,7 @@ class BookingEventMappingTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"BOOKING_EXPIRED_DURING_PAYMENT", "BOOKING_CANCELLED", "EVENT_CANCELLED"})
-  void should_map_a_payment_refund_to_payment_refunded_with_its_reason(String reason) {
+  void should_map_to_payment_refunded_with_its_reason_when_a_refund_arrives(String reason) {
     NewNotification draft = mapped("BookingPaymentRefunded", refundedData(reason));
 
     assertThat(draft.type()).isEqualTo(NotificationType.PAYMENT_REFUNDED);
@@ -107,7 +107,7 @@ class BookingEventMappingTest {
   // ---- what produces no notification: reported, never an error ----
 
   @Test
-  void should_ignore_booking_created_because_it_does_not_notify() {
+  void should_ignore_the_event_when_it_is_booking_created() {
     Outcome outcome = map("BookingCreated", Map.of("bookingId", BOOKING.toString()));
 
     assertThat(outcome)
@@ -115,7 +115,7 @@ class BookingEventMappingTest {
   }
 
   @Test
-  void should_discard_an_unknown_type_and_say_which_one_so_the_caller_can_log_it() {
+  void should_discard_and_name_the_type_when_it_is_unknown() {
     Outcome outcome = map("SomethingNew", Map.of("anything", "at all"));
 
     assertThat(outcome).isEqualTo(new Outcome.Ignored("SomethingNew", Outcome.Reason.UNKNOWN_TYPE));
@@ -128,13 +128,13 @@ class BookingEventMappingTest {
   }
 
   @Test
-  void should_not_look_at_the_data_of_an_event_that_does_not_notify() {
+  void should_not_read_the_data_when_the_event_does_not_notify() {
     assertThat(BookingEventMapping.map(ID, MESSAGE_ID, "BookingCreated", null, T0))
         .isInstanceOf(Outcome.Ignored.class);
   }
 
   @Test
-  void should_discard_a_type_that_differs_only_in_case_because_types_are_exact() {
+  void should_discard_the_type_when_it_differs_only_in_case() {
     assertThat(map("bookingconfirmed", confirmedData()))
         .isEqualTo(new Outcome.Ignored("bookingconfirmed", Outcome.Reason.UNKNOWN_TYPE));
   }
@@ -142,7 +142,7 @@ class BookingEventMappingTest {
   // ---- tolerant reader: takes what it needs, ignores the rest ----
 
   @Test
-  void should_ignore_unknown_fields_in_the_data() {
+  void should_ignore_unknown_fields_when_the_data_has_extra_ones() {
     Map<String, Object> data = confirmedData();
     data.put("somethingAddedInTheFuture", "x");
     data.put("nested", Map.of("a", 1));
@@ -153,7 +153,7 @@ class BookingEventMappingTest {
   }
 
   @Test
-  void should_ignore_unknown_fields_inside_money() {
+  void should_ignore_unknown_fields_when_money_has_extra_ones() {
     Map<String, Object> data = confirmedData();
     data.put("total", Map.of("amount", "150.00", "currency", "PEN", "formatted", "S/ 150.00"));
 
@@ -161,7 +161,7 @@ class BookingEventMappingTest {
   }
 
   @Test
-  void should_read_instants_written_with_an_offset_as_the_same_instant() {
+  void should_read_the_same_instant_when_it_is_written_with_an_offset() {
     Map<String, Object> data = confirmedData();
     data.put("confirmedAt", "2026-12-01T05:00:00-05:00");
 
@@ -172,7 +172,7 @@ class BookingEventMappingTest {
   }
 
   @Test
-  void should_read_an_amount_with_a_different_scale_as_money_with_two_decimals() {
+  void should_read_money_with_two_decimals_when_the_amount_has_another_scale() {
     Map<String, Object> data = confirmedData();
     data.put("total", Map.of("amount", "150", "currency", "PEN"));
 
@@ -186,7 +186,7 @@ class BookingEventMappingTest {
 
   @ParameterizedTest
   @CsvSource({"10.10,10.10", "0.10,0.10", "0.1,0.10", "1234567.80,1234567.80", "0.01,0.01"})
-  void should_keep_the_decimal_text_of_an_amount_exactly_up_to_the_payload(
+  void should_keep_the_decimal_text_of_an_amount_exactly_when_it_reaches_the_payload(
       String sent, String expected) {
     Map<String, Object> data = confirmedData();
     data.put("total", Map.of("amount", sent, "currency", "PEN"));
@@ -198,7 +198,7 @@ class BookingEventMappingTest {
   }
 
   @Test
-  void should_keep_the_refunded_amount_as_the_exact_decimal_text_too() {
+  void should_keep_the_refunded_amount_exact_when_it_is_a_decimal_string() {
     Map<String, Object> data = refundedData("BOOKING_CANCELLED");
     data.put("amount", Map.of("amount", "10.10", "currency", "PEN"));
 
@@ -210,7 +210,7 @@ class BookingEventMappingTest {
 
   @ParameterizedTest
   @ValueSource(doubles = {10.1, 0.1, 150.0})
-  void should_reject_an_amount_that_arrives_as_a_number_instead_of_a_string(double sent) {
+  void should_reject_the_amount_when_it_arrives_as_a_number(double sent) {
     Map<String, Object> data = confirmedData();
     data.put("total", Map.of("amount", sent, "currency", "PEN"));
 
@@ -223,7 +223,7 @@ class BookingEventMappingTest {
 
   @ParameterizedTest
   @MethodSource("payloadFieldsPerType")
-  void should_copy_only_the_whitelisted_fields_of_each_type(
+  void should_copy_only_the_whitelisted_fields_when_the_data_carries_more(
       String type, List<String> expectedComponents) {
     Map<String, Object> data = dataFor(type);
     data.put("email", "someone@example.com");
@@ -240,7 +240,7 @@ class BookingEventMappingTest {
   }
 
   @Test
-  void should_not_put_the_user_id_inside_the_payload_because_the_notification_already_has_it() {
+  void should_not_put_the_user_id_inside_the_payload_when_the_event_carries_it() {
     for (String type :
         List.of(
             "BookingConfirmed", "BookingExpired", "BookingCancelled", "BookingPaymentRefunded")) {
@@ -370,13 +370,13 @@ class BookingEventMappingTest {
   // ---- purity ----
 
   @Test
-  void should_give_the_same_result_for_the_same_input() {
+  void should_give_the_same_result_when_the_same_input_is_mapped_twice() {
     assertThat(map("BookingConfirmed", confirmedData()))
         .isEqualTo(map("BookingConfirmed", confirmedData()));
   }
 
   @Test
-  void should_not_modify_the_data_it_reads() {
+  void should_not_modify_the_data_when_it_maps_it() {
     Map<String, Object> data = confirmedData();
     Map<String, Object> copy = new HashMap<>(data);
 

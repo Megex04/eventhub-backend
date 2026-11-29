@@ -24,31 +24,31 @@ class MoneyTest {
   }
 
   @Test
-  void should_reject_a_negative_amount() {
+  void should_reject_the_amount_when_it_is_negative() {
     assertThatThrownBy(() -> Money.of("-0.01", "PEN"))
         .isInstanceOf(InvalidValueException.class)
         .hasFieldOrPropertyWithValue("field", "amount");
   }
 
   @Test
-  void should_reject_an_amount_with_more_than_ten_integer_digits() {
+  void should_reject_the_amount_when_it_has_more_than_ten_integer_digits() {
     assertThatThrownBy(() -> Money.of("10000000000.00", "PEN"))
         .isInstanceOf(InvalidValueException.class);
   }
 
   @Test
-  void should_accept_the_largest_amount_the_contract_allows() {
+  void should_accept_the_amount_when_it_is_the_largest_the_contract_allows() {
     assertThat(Money.of("9999999999.99", "PEN").amount())
         .isEqualTo(new BigDecimal("9999999999.99"));
   }
 
   @Test
-  void should_reject_a_non_numeric_amount() {
+  void should_reject_the_amount_when_it_is_not_numeric() {
     assertThatThrownBy(() -> Money.of("abc", "PEN")).isInstanceOf(InvalidValueException.class);
   }
 
   @Test
-  void should_reject_a_missing_amount() {
+  void should_reject_the_amount_when_it_is_missing() {
     assertThatThrownBy(() -> Money.of(null, "PEN"))
         .isInstanceOf(InvalidValueException.class)
         .hasFieldOrPropertyWithValue("field", "amount");
@@ -57,14 +57,14 @@ class MoneyTest {
 
   @ParameterizedTest
   @ValueSource(strings = {"pen", "PE", "PENN", "XXQ", ""})
-  void should_reject_a_currency_that_is_not_an_iso_4217_code(String currency) {
+  void should_reject_the_currency_when_it_is_not_an_iso_4217_code(String currency) {
     assertThatThrownBy(() -> Money.of("1.00", currency))
         .isInstanceOf(InvalidValueException.class)
         .hasFieldOrPropertyWithValue("field", "currency");
   }
 
   @Test
-  void should_reject_a_missing_currency() {
+  void should_reject_the_currency_when_it_is_missing() {
     assertThatThrownBy(() -> Money.of("1.00", null)).isInstanceOf(InvalidValueException.class);
   }
 }
