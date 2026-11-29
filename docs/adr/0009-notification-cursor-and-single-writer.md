@@ -1,6 +1,6 @@
 # 0009. Cursor de notificaciones, escritor unico y reanudacion sin huecos
 
-- Estado: propuesta (se acepta con la migracion de N4, que crea la columna)
+- Estado: aceptada (la migracion `V1__create_notification.sql` y el adaptador R2DBC de N4 lo implementan)
 - Fecha: 2026-11-27
 - Alcance: `notification-service`
 
@@ -57,6 +57,11 @@ quede fila cuando:
 Los huecos son **inocuos** porque nadie asume cursores contiguos: la reanudacion usa `cursor > N` (no
 `cursor = N + 1`), el cliente solo guarda el ultimo `id` recibido, y el orden por cursor se mantiene.
 Los tests no deben afirmar que los cursores son consecutivos, solo crecientes.
+
+**Medido** contra PostgreSQL real (`RecordingOverR2dbcIT`): con un solo escritor, cada insercion que choca con
+`ON CONFLICT DO NOTHING` consume **exactamente un** valor de la secuencia. Tres notificaciones separadas por
+dos reentregas dejan un hueco de dos entre la segunda y la tercera; los cursores siguen siendo estrictamente
+crecientes y sin repetidos.
 
 ### Reanudacion sin huecos ni duplicados
 
