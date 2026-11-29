@@ -279,8 +279,9 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 ### Consumo de eventos
 - Una cola `notification-booking-events` con las 4 routing keys `booking.booking.<confirmed|expired|cancelled|payment-refunded>.v1`; DLQ `notification-booking-events.dlq`.
   Cola y DLQ se **declaran al arrancar**. `concurrency 1`, `prefetch 1`.
-- Reintentos **en proceso** con backoff (mismos criterios que booking: total modesto y configurable); al agotarse -> DLQ. Mensaje venenoso (JSON roto, campo obligatorio
-  ausente, tipo desconocido, version distinta de 1) -> DLQ en el primer intento, sin bloquear los siguientes. **Lector tolerante:** ignora campos desconocidos, falla si falta uno obligatorio.
+- Reintentos **en proceso** con backoff (mismos criterios que booking: total modesto y configurable); al agotarse -> DLQ, sin bloquear los siguientes. JSON roto, envelope invalido o campo obligatorio
+  ausente de un tipo conocido -> reintentos y DLQ. Version mayor desconocida del envelope -> DLQ en el primer intento (reintentar no la arregla).
+  Tipo desconocido o `BookingCreated` (no notifica) -> **ack** + log debug + metrica, nunca DLQ. **Lector tolerante:** ignora campos desconocidos, falla si falta uno obligatorio.
 - **Adaptador consumidor imperativo** (decision a documentar en ADR): corre en el hilo del listener AMQP, que no es un hilo del event loop, y suscribe al caso de uso reactivo con
   `block(timeout)`. Es **el unico lugar** donde se permite `block()`. Asi se conservan las semanticas ya probadas de reintento y DLQ de booking.
   Si en la planificacion propones el binder reactivo, justifica que preserva orden, reintentos y DLQ.

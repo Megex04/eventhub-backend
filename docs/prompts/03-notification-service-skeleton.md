@@ -56,10 +56,11 @@ N5. Web y seguridad
   y para el SSE cabeceras, formato, heartbeat, reanudacion, expiracion del token, limite de streams y aislamiento entre dos usuarios conectados a la vez.
 
 N6. Mensajeria (consumidor)
-- Cola notification-booking-events con las 4 routing keys, DLQ, concurrency 1 y prefetch 1, declaradas al arrancar. Reintentos en proceso con backoff y DLQ; veneno -> DLQ al primer intento;
-  lector tolerante; version distinta de 1 -> DLQ.
+- Cola notification-booking-events con las 4 routing keys, DLQ, concurrency 1 y prefetch 1, declaradas al arrancar. Reintentos **en proceso** con backoff (mismos criterios que booking: total modesto y configurable); al agotarse -> DLQ, sin bloquear los siguientes. JSON roto, envelope invalido o campo obligatorio
+  ausente de un tipo conocido -> reintentos y DLQ. Version mayor desconocida del envelope -> DLQ en el primer intento (reintentar no la arregla).
+  Tipo desconocido o `BookingCreated` (no notifica) -> **ack** + log debug + metrica, nunca DLQ. **Lector tolerante:** ignora campos desconocidos, falla si falta uno obligatorio.
 - Adaptador consumidor imperativo que suscribe al caso de uso con block(timeout) (unica clase con block(), verificado por ArchUnit). Publica al difusor DESPUES del commit y solo si se inserto.
-- Tests: contrato de los 4 payloads consumidos con casos negativos; duplicado (un solo registro y una sola emision SSE); veneno a DLQ sin bloquear al siguiente; de extremo a extremo
+- Tests: contrato de los 4 payloads consumidos con casos negativos; duplicado (un solo registro y una sola emision SSE); mensaje invalido a DLQ (tras reintentos) sin bloquear al siguiente; tipo desconocido y BookingCreated con ack y metrica; de extremo a extremo
   (mensaje en RabbitMQ -> cliente SSE conectado lo recibe); reconexion con Last-Event-ID recibe lo perdido exactamente una vez; broker pausado y reanudado; metricas.
 - Mutaciones: quitar ON CONFLICT/idempotencia, publicar al difusor antes del commit y quitar el descarte de duplicados entre reenvio y vivo; cada una debe romper algun test.
 
