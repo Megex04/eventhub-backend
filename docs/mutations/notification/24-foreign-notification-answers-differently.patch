@@ -1,0 +1,12 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java b/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java
+--- a/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/domain/Notification.java
+@@ -77,7 +77,7 @@
+   public boolean markReadBy(UUID requesterId, Clock clock) {
+     Validation.requiredId("requesterId", requesterId);
+     if (!isOwnedBy(requesterId)) {
+-      throw new NotificationNotFoundException(id);
++      throw new InvalidValueException("notificationId", "notification belongs to another user"); // MUTATION: a foreign one is not "not found"
+     }
+     return markRead(clock);
+   }

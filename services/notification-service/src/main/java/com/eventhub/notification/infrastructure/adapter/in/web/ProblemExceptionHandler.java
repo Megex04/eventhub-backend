@@ -13,12 +13,17 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.boot.webflux.error.ErrorWebExceptionHandler;
+import org.springframework.core.MethodParameter;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Component;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.server.MethodNotAllowedException;
 import org.springframework.web.server.NotAcceptableStatusException;
 import org.springframework.web.server.ResponseStatusException;
@@ -71,13 +76,8 @@ class ProblemExceptionHandler implements ErrorWebExceptionHandler {
               "The notification does not exist");
       case TooManyStreamsException e -> tooManyStreams(exchange, headers);
       case ConstraintViolationException e -> ProblemWriter.validation(violations(e), exchange);
-      case ServerWebInputException e ->
-          problem(
-              exchange,
-              HttpStatus.BAD_REQUEST,
-              "invalid-request",
-              "Invalid request",
-              "A parameter of the request is missing or malformed");
+      case HandlerMethodValidationException e -> constraintsBroken(exchange, e);
+      case ServerWebInputException e -> badInput(exchange, e);
       case MethodNotAllowedException e -> methodNotAllowed(exchange, e, headers);
       case NotAcceptableStatusException e ->
           problem(
@@ -89,6 +89,62 @@ class ProblemExceptionHandler implements ErrorWebExceptionHandler {
       case ResponseStatusException e -> byStatus(exchange, e.getStatusCode());
       default -> unexpected(exchange, error);
     };
+  }
+
+  /** A parameter breaks a constraint of the contract (a size over the maximum, a negative page). */
+  private static ProblemDetail constraintsBroken(
+      ServerWebExchange exchange, HandlerMethodValidationException error) {
+    List<FieldViolation> violations =
+        error.getParameterValidationResults().stream()
+            .flatMap(result ->
+                result.getResolvableErrors().stream()
+                    .map(broken ->
+                        new FieldViolation(
+                            parameterName(result.getMethodParameter()),
+                            broken.getDefaultMessage())))
+            .toList();
+    return ProblemWriter.validation(violations, exchange);
+  }
+
+  /**
+   * A parameter that could not be read: not a number where a number is expected, not a UUID, or
+   * missing. It says which parameter and never what was sent, as booking does.
+   */
+  private static ProblemDetail badInput(ServerWebExchange exchange, ServerWebInputException error) {
+    MethodParameter parameter = error.getMethodParameter();
+    if (parameter == null) {
+      return problem(
+          exchange,
+          HttpStatus.BAD_REQUEST,
+          "invalid-request",
+          "Invalid request",
+          "A parameter of the request is missing or malformed");
+    }
+    String message =
+        error.getCause() != null
+            ? "The value has an invalid format"
+            : "The value is missing or invalid";
+    return ProblemWriter.validation(
+        List.of(new FieldViolation(parameterName(parameter), message)), exchange);
+  }
+
+  /**
+   * The name the contract gives the parameter: the one in its annotation, else the declared one.
+   */
+  private static String parameterName(MethodParameter parameter) {
+    RequestParam query = parameter.getParameterAnnotation(RequestParam.class);
+    if (query != null && !query.value().isEmpty()) {
+      return query.value();
+    }
+    PathVariable path = parameter.getParameterAnnotation(PathVariable.class);
+    if (path != null && !path.value().isEmpty()) {
+      return path.value();
+    }
+    RequestHeader header = parameter.getParameterAnnotation(RequestHeader.class);
+    if (header != null && !header.value().isEmpty()) {
+      return header.value();
+    }
+    return String.valueOf(parameter.getParameterName());
   }
 
   private ProblemDetail tooManyStreams(ServerWebExchange exchange, HttpHeaders headers) {

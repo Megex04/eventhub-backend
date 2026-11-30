@@ -1,0 +1,50 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationsController.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationsController.java
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationsController.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationsController.java
+@@ -45,8 +45,7 @@
+   @Override
+   public Mono<ResponseEntity<NotificationPageDto>> listNotifications(
+       Boolean unread, Integer page, Integer size, ServerWebExchange exchange) {
+-    return currentUser
+-        .id()
++    return userOf(exchange)
+         .flatMap(user ->
+             listNotifications.list(new ListNotificationsUseCase.Query(user, unread, page, size)))
+         .map(NotificationMapper::toDto)
+@@ -55,8 +54,7 @@
+ 
+   @Override
+   public Mono<ResponseEntity<UnreadCountDto>> getUnreadCount(ServerWebExchange exchange) {
+-    return currentUser
+-        .id()
++    return userOf(exchange)
+         .flatMap(getUnreadCount::unreadCount)
+         .map(count -> ResponseEntity.ok(new UnreadCountDto(count)));
+   }
+@@ -64,8 +62,7 @@
+   @Override
+   public Mono<ResponseEntity<ReadAllResultDto>> markAllNotificationsRead(
+       ServerWebExchange exchange) {
+-    return currentUser
+-        .id()
++    return userOf(exchange)
+         .flatMap(markAllRead::markAllRead)
+         .map(updated -> ResponseEntity.ok(new ReadAllResultDto(updated)));
+   }
+@@ -73,10 +70,14 @@
+   @Override
+   public Mono<ResponseEntity<NotificationDto>> markNotificationRead(
+       UUID notificationId, ServerWebExchange exchange) {
+-    return currentUser
+-        .id()
++    return userOf(exchange)
+         .flatMap(user -> markNotificationRead.markRead(user, notificationId))
+         .map(NotificationMapper::toDto)
+         .map(ResponseEntity::ok);
+   }
++  // MUTATION: the user is read from the query when it is there, instead of only from the token
++  private Mono<UUID> userOf(ServerWebExchange exchange) {
++    String asked = exchange.getRequest().getQueryParams().getFirst("userId");
++    return asked != null ? Mono.just(UUID.fromString(asked)) : currentUser.id();
++  }
+ }

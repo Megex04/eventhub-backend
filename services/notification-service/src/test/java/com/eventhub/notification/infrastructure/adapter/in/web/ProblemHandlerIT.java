@@ -57,8 +57,13 @@ class ProblemHandlerIT {
   }
 
   @Test
-  void should_answer_400_when_a_path_variable_is_not_a_uuid() {
-    problem(get("/probe/uuid/not-a-uuid"), 400, "invalid-request");
+  void
+      should_answer_400_naming_the_variable_and_not_its_value_when_a_path_variable_is_not_a_uuid() {
+    problem(get("/probe/uuid/not-a-uuid"), 400, "validation-failed")
+        .jsonPath("$.errors[0].field")
+        .isEqualTo("id")
+        .jsonPath("$.errors[0].message")
+        .value(String.class, message -> assertThat(message).doesNotContain("not-a-uuid"));
   }
 
   @Test

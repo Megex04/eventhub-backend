@@ -33,6 +33,11 @@ docs/mutations/notification/run.sh 01     # una
 | 20-429-without-retry-after | el 429 de `too-many-streams` sale sin la cabecera `Retry-After` | 3 | ProblemHandlerIT, RetryAfterConfigIT, RetryAfterRoundingIT |
 | 21-correlation-id-not-in-the-context | el filtro no escribe el `correlationId` en el Reactor Context: el log no lo lleva al MDC | 1 | CorrelationIdIT |
 | 22-context-propagation-not-enabled | se quita `spring.reactor.context-propagation=auto`: el Reactor Context ya no llega al MDC tras un salto de hilo | 1 | CorrelationIdIT |
+| 23-user-id-from-the-query | el controller lee el usuario de `?userId=` cuando viene, en vez de solo del token | 3 | UserFromTokenIT |
+| 24-foreign-notification-answers-differently | marcar una notificacion ajena ya no es "no encontrada": se contesta distinto que una inexistente | 10 | ErrorResponsesIT, MissingOrForeignIT, NotificationQueriesTest, NotificationTest, OpenApiConformanceIT, TwoUsersIT, UserFromTokenIT |
+| 25-size-limit-removed | desaparece el maximo de `size`, en el caso de uso y en el contrato | 3 | NotificationQueriesTest, RequestValidationIT |
+| 26-validator-ignores-response-headers | el validador ignora las cabeceras de respuesta obligatorias que faltan (el `Retry-After` del 429) | 1 | ResponseConformanceTest |
+| 27-undeclared-properties-check-disabled | el comprobador opt-in de propiedades no declaradas no hace nada | 6 | ResponseConformanceTest |
 
 Las mutaciones 11, 14, 15 y 16 las detecta, entre otros, el test de dos usuarios con datos mezclados
 (`should_keep_every_operation_inside_the_users_own_data_...`), que cubre contador, listado, marcar leida y
@@ -41,5 +46,8 @@ marcar todas.
 Resultado medido el 2026-11-28 sobre el hito N4 (dominio, aplicacion y persistencia) y el 2026-11-29 para
 las 17-22 sobre N5a (errores, seguridad y correlacion; las 17, 21 y 22 las rompe un solo test cada una). Las 17-22 se
 volvieron a medir sobre el arbol final de N5a, tras el fix (traceId en el cuerpo, `Retry-After` configurable y redondeado hacia arriba)
-y tras quitar las ramas inalcanzables (403, 415, `AuthenticationException`): los mismos numeros. Las 09-11 y
-las 18-22 necesitan Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.
+y tras quitar las ramas inalcanzables (403, 415, `AuthenticationException`): los mismos numeros. Las 23-27 se midieron
+sobre el arbol final de N5b. Las 26 y 27 viven en `libs/contract-testing`: `run.sh` cuenta tambien los tests de esa libreria.
+La 25 quita el maximo en los dos sitios (caso de uso y contrato): quitar solo uno no se veria, porque el otro lo sigue
+imponiendo (defensa en profundidad). Las 09-11 y
+las 18-25 necesitan Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.

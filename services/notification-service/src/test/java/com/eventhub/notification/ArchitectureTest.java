@@ -1,5 +1,7 @@
 package com.eventhub.notification;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAnyPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.simpleName;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
@@ -99,6 +101,31 @@ class ArchitectureTest {
               "jakarta..",
               "tools.jackson..",
               "com.fasterxml..");
+
+  /**
+   * A controller translates the request into a command, calls a use case and translates the answer:
+   * it knows the use case ports, the domain, the generated API and its own package, and nothing of
+   * the services behind the ports, of persistence or of the wiring.
+   */
+  @ArchTest
+  static final ArchRule controllers_only_depend_on_the_use_cases =
+      classes()
+          .that()
+          .areAnnotatedWith("org.springframework.web.bind.annotation.RestController")
+          .should()
+          .onlyDependOnClassesThat(
+              resideInAnyPackage(
+                      "com.eventhub.notification.application.port.in..",
+                      "com.eventhub.notification.domain..",
+                      "com.eventhub.notification.infrastructure.adapter.in.web..",
+                      "java..",
+                      "org.springframework..",
+                      "org.jspecify..",
+                      "reactor..",
+                      "org.reactivestreams..")
+                  // The page a use case answers with lives next to the repository port.
+                  .or(simpleName("NotificationPage")))
+          .because("CLAUDE.md: controllers contain no business logic; they call use cases");
 
   @ArchTest
   static final ArchRule use_case_implementations_only_know_the_domain_their_ports_and_reactor =
