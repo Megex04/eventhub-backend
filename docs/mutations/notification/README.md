@@ -15,8 +15,8 @@ docs/mutations/notification/run.sh 01     # una
 | 02-mark-read-by-skips-ownership-check | `markReadBy` no comprueba el propietario: una notificacion ajena se marca leida | 3 | NotificationTest |
 | 03-stream-without-cursor-dedupe | el vivo ya no descarta lo que tiene cursor menor o igual al ultimo enviado: lo que esta en la relectura y en el buffer sale dos veces | 9 | StreamNotificationsServiceTest |
 | 04-stream-truncates-the-replay-to-one-page | la reanudacion lee una sola pagina y no sigue hasta agotar las pendientes | 12 | StreamNotificationsServiceTest |
-| 05-stream-does-not-release-the-slot-when-it-ends | el slot no se libera cuando el stream termina, falla o se cancela | 9 | StreamLeakTest, StreamNotificationsServiceTest |
-| 06-close-does-not-release-the-slot | `close()` de un stream que nunca se suscribio no libera el slot | 3 | StreamLeakTest, StreamNotificationsServiceTest |
+| 05-stream-does-not-release-the-slot-when-it-ends | el slot no se libera cuando el stream termina, falla o se cancela | 11 | StreamLeakTest, StreamNotificationsServiceTest |
+| 06-close-does-not-release-the-slot | `close()` de un stream que nunca se suscribio no libera el slot | 4 | StreamLeakTest, StreamNotificationsServiceTest |
 | 07-record-fails-when-publishing-fails | un fallo al publicar en vivo hace fallar `RecordNotification` (no se hace ack) | 3 | RecordNotificationServiceTest |
 | 08-stream-subscribes-to-live-after-the-first-read | se suscribe a lo vivo despues de la primera lectura: lo que llega durante la relectura se pierde | 2 | StreamNotificationsServiceTest |
 | 09-insert-without-on-conflict | la insercion pierde `ON CONFLICT DO NOTHING`: una reentrega es un error en vez de un no-op | 5 | R2dbcNotificationRepositoryContractIT, RecordingOverR2dbcIT |
@@ -51,8 +51,10 @@ Resultado medido el 2026-11-28 sobre el hito N4 (dominio, aplicacion y persisten
 las 17-22 sobre N5a (errores, seguridad y correlacion; las 17, 21 y 22 las rompe un solo test cada una). Las 17-22 se
 volvieron a medir sobre el arbol final de N5a, tras el fix (traceId en el cuerpo, `Retry-After` configurable y redondeado hacia arriba)
 y tras quitar las ramas inalcanzables (403, 415, `AuthenticationException`): los mismos numeros. Las 23-27 se midieron
-sobre el arbol final de N5b. Las 28-31 se midieron sobre N5c1 (endpoint SSE). **Las 05 y 06 ya no aplican** desde que N5a modifico
-`StreamNotificationsService`: se regeneran en la pasada final de N5. Las 26 y 27 viven en `libs/contract-testing`: `run.sh` cuenta tambien los tests de esa libreria.
+sobre el arbol final de N5b. Las 28-31 se midieron sobre N5c1 (endpoint SSE). Las 05 y 06 dejaron de aplicar cuando N5a
+modifico `StreamNotificationsService` y nadie lo vio; se regeneraron y se midieron de nuevo (11 y 4 tests). Para que no
+vuelva a pasar, `run.sh --check` comprueba sin compilar que todos los parches aplican y falla con ruido si alguno no:
+se ejecuta al cierre de cada hito. Las 26 y 27 viven en `libs/contract-testing`: `run.sh` cuenta tambien los tests de esa libreria.
 La 25 quita el maximo en los dos sitios (caso de uso y contrato): quitar solo uno no se veria, porque el otro lo sigue
 imponiendo (defensa en profundidad). Las 09-11 y
 las 18-25 y 28-31 necesitan Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.

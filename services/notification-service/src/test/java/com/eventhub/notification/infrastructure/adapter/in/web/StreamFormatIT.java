@@ -84,6 +84,29 @@ class StreamFormatIT extends StreamIT {
   }
 
   @Test
+  void should_write_the_same_json_as_the_rest_api_when_it_serializes_a_notification() {
+    UUID user = UUID.randomUUID();
+    try (SseClient sse = open(user)) {
+      Notification published = recorder.expired(user);
+      String data = sse.nextNotifications(1).getFirst().singleData();
+
+      String page =
+          client
+              .get()
+              .uri("/api/v1/notifications")
+              .headers(h -> h.setBearerAuth(TestTokens.forUser(user)))
+              .exchange()
+              .expectBody(String.class)
+              .returnResult()
+              .getResponseBody();
+
+      // The same mapper, so the same bytes: field order, dates and the payload included.
+      assertThat(page).contains(data);
+      assertThat(data).contains(published.id().toString());
+    }
+  }
+
+  @Test
   void should_answer_406_as_a_problem_when_the_client_accepts_only_json() {
     client
         .get()

@@ -5,12 +5,35 @@
 #
 #   docs/mutations/notification/run.sh            # every mutation
 #   docs/mutations/notification/run.sh 01         # only the one whose file name starts with 01
+#   docs/mutations/notification/run.sh --check    # only checks that every patch still applies
+#
+# --check is cheap (no build) and fails loudly if a patch no longer applies, which happens when
+# the code around it changes. Run it when closing each milestone.
 #
 # Needs Docker (the integration tests added in later milestones use Testcontainers) and a clean
 # working tree: it refuses to start otherwise, so it can never swallow your changes.
 set -uo pipefail
 
 cd "$(dirname "$0")/../../.."
+
+if [ "${1:-}" = "--check" ]; then
+  broken=0
+  total=0
+  for patch in docs/mutations/notification/*.patch; do
+    total=$((total + 1))
+    if ! git apply --check "$patch" 2>/dev/null; then
+      echo "BROKEN: $patch does not apply to the current code" >&2
+      broken=$((broken + 1))
+    fi
+  done
+  if [ "$broken" -ne 0 ]; then
+    echo "$broken of $total mutation patches do not apply: regenerate them before closing the milestone." >&2
+    exit 1
+  fi
+  echo "All $total mutation patches apply."
+  exit 0
+fi
+
 SERVICE=services/notification-service
 REPORTS=$SERVICE/target
 # The patches of the conformance check live in this library: its tests count too.

@@ -1,11 +1,10 @@
 diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
-index 2da8408..760d4a7 100644
 --- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
 +++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
-@@ -92,7 +92,7 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
- 
+@@ -105,7 +105,7 @@
      @Override
      public void close() {
+       unsubscribedGuard.dispose();
 -      slot.release();
 +      // MUTATION: close() does not release the slot
      }
