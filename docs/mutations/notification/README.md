@@ -39,6 +39,7 @@ Las mutaciones 11, 14, 15 y 16 las detecta, entre otros, el test de dos usuarios
 marcar todas.
 
 Resultado medido el 2026-11-28 sobre el hito N4 (dominio, aplicacion y persistencia) y el 2026-11-29 para
-las 17-22 sobre N5a (errores, seguridad y correlacion; las 17, 21 y 22 las rompe un solo test cada una). Las 19, 20 y 22 se
-volvieron a medir tras el fix de N5a (traceId en el cuerpo, `Retry-After` configurable y redondeado hacia arriba). Las 09-11 y
+las 17-22 sobre N5a (errores, seguridad y correlacion; las 17, 21 y 22 las rompe un solo test cada una). Las 17-22 se
+volvieron a medir sobre el arbol final de N5a, tras el fix (traceId en el cuerpo, `Retry-After` configurable y redondeado hacia arriba)
+y tras quitar las ramas inalcanzables (403, 415, `AuthenticationException`): los mismos numeros. Las 09-11 y
 las 18-22 necesitan Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.

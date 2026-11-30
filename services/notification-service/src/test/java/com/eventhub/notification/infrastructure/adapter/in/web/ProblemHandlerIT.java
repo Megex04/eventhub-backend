@@ -114,6 +114,19 @@ class ProblemHandlerIT {
   }
 
   @Test
+  void
+      should_answer_the_401_of_the_security_chain_when_a_controller_throws_an_authentication_exception() {
+    // The chain turns it into its own 401 (with the challenge) before the error handler sees it,
+    // which is why the handler has no branch for it.
+    ResponseSpec response = get("/probe/stray-authentication");
+
+    response.expectHeader().valueEquals(HttpHeaders.WWW_AUTHENTICATE, "Bearer");
+    problem(response, 401, "unauthorized")
+        .jsonPath("$.detail")
+        .isEqualTo("A valid bearer token is required");
+  }
+
+  @Test
   void should_answer_the_correlation_id_in_the_header_when_the_answer_is_a_500() {
     UUID correlationId = UUID.randomUUID();
 

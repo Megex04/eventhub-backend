@@ -18,7 +18,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
-import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.MethodNotAllowedException;
 import org.springframework.web.server.NotAcceptableStatusException;
@@ -88,13 +87,6 @@ class ProblemExceptionHandler implements ErrorWebExceptionHandler {
               "Not acceptable",
               "The resource cannot be served in the requested format");
       case ResponseStatusException e -> byStatus(exchange, e.getStatusCode());
-      case AuthenticationException e ->
-          problem(
-              exchange,
-              HttpStatus.UNAUTHORIZED,
-              "unauthorized",
-              "Unauthorized",
-              "A valid bearer token is required");
       default -> unexpected(exchange, error);
     };
   }

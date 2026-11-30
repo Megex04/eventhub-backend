@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.MediaType;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -46,6 +47,12 @@ public class ProbeController {
   @GetMapping("/boom")
   Mono<String> boom() {
     return Mono.error(new IllegalStateException("secret-internal-detail"));
+  }
+
+  /** A 401 is the job of the security chain: a controller that throws this has a bug. */
+  @GetMapping("/stray-authentication")
+  Mono<String> strayAuthentication() {
+    return Mono.error(new BadCredentialsException("secret-credentials-detail"));
   }
 
   @GetMapping("/invalid")
