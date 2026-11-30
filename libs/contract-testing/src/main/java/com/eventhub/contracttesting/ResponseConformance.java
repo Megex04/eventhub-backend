@@ -6,7 +6,17 @@ import com.atlassian.oai.validator.model.SimpleResponse;
 import com.atlassian.oai.validator.report.ValidationReport;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.swagger.v3.core.util.Json;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.Operation;
+import io.swagger.v3.oas.models.PathItem;
+import io.swagger.v3.oas.models.Paths;
+import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.media.Content;
+import io.swagger.v3.oas.models.media.MediaType;
+import io.swagger.v3.oas.models.media.Schema;
+import io.swagger.v3.oas.models.responses.ApiResponse;
+import io.swagger.v3.oas.models.responses.ApiResponses;
 import io.swagger.v3.parser.OpenAPIV3Parser;
 import io.swagger.v3.parser.core.models.ParseOptions;
 import java.io.IOException;
@@ -102,6 +112,49 @@ public final class ResponseConformance {
         .map(found -> found.getSchema().getDefault())
         .map(String::valueOf)
         .orElse(null);
+  }
+
+  /**
+   * Checks a JSON that is not a whole response (the data of a server-sent event) against a schema
+   * of the contract, by name: required fields, types, formats and, when asked for, undeclared
+   * properties.
+   *
+   * @throws IllegalArgumentException when the contract has no such schema
+   * @throws AssertionError listing everything that does not conform
+   */
+  public void assertSchemaConforms(String schemaName, String json) {
+    var schemas = spec.getComponents() == null ? null : spec.getComponents().getSchemas();
+    if (schemas == null || !schemas.containsKey(schemaName)) {
+      throw new IllegalArgumentException("No schema " + schemaName + " in " + name);
+    }
+    // The schema becomes the 200 of a made-up operation, so the check is the one a response gets.
+    Schema<?> reference = new Schema<>().$ref("#/components/schemas/" + schemaName);
+    ApiResponse ok =
+        new ApiResponse()
+            .description("the schema")
+            .content(
+                new Content().addMediaType("application/json", new MediaType().schema(reference)));
+    OpenAPI derived =
+        new OpenAPI()
+            .openapi("3.0.3")
+            .info(new Info().title("derived").version("1"))
+            .components(spec.getComponents())
+            .paths(
+                new Paths()
+                    .addPathItem(
+                        "/schema",
+                        new PathItem()
+                            .get(
+                                new Operation()
+                                    .responses(new ApiResponses().addApiResponse("200", ok)))));
+    new ResponseConformance(
+            name + "#" + schemaName,
+            derived,
+            OpenApiContracts.validatorForInline(Json.pretty(derived), true),
+            new UndeclaredProperties(derived),
+            rejectUndeclared)
+        .assertConforms(
+            "GET", "/schema", 200, Map.of("Content-Type", List.of("application/json")), json);
   }
 
   /**

@@ -1,0 +1,12 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/live/SinkNotificationBroadcaster.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/live/SinkNotificationBroadcaster.java
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/live/SinkNotificationBroadcaster.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/live/SinkNotificationBroadcaster.java
+@@ -26,7 +26,7 @@
+   @Override
+   public Flux<Notification> subscribe(UUID userId) {
+     return sink.asFlux()
+-        .filter(notification -> notification.userId().equals(userId))
++        // MUTATION: every user receives what is published for anybody
+         .doOnSubscribe(subscription -> subscribers.incrementAndGet())
+         .doFinally(signal -> subscribers.decrementAndGet());
+   }

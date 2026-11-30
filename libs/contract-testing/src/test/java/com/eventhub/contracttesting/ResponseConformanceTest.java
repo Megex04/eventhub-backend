@@ -163,6 +163,44 @@ class ResponseConformanceTest {
         .isNull();
   }
 
+  // ---- a JSON that is not a response: the data of a server-sent event ----
+
+  private static final String NOTIFICATION =
+      "{\"id\":\"11111111-1111-4111-8111-111111111111\",\"cursor\":7,"
+          + "\"type\":\"BOOKING_EXPIRED\",\"createdAt\":\"2026-12-01T10:00:00.123456Z\","
+          + "\"payload\":{\"anything\":[1,{\"x\":null}]}}";
+
+  @Test
+  void should_accept_a_json_that_matches_the_named_schema() {
+    assertThatCode(() -> strict.assertSchemaConforms("Notification", NOTIFICATION))
+        .doesNotThrowAnyException();
+  }
+
+  @Test
+  void should_fail_when_the_json_lacks_a_field_the_named_schema_requires() {
+    String withoutCursor = NOTIFICATION.replace("\"cursor\":7,", "");
+
+    assertThatThrownBy(() -> strict.assertSchemaConforms("Notification", withoutCursor))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("cursor");
+  }
+
+  @Test
+  void should_fail_when_the_json_has_a_field_the_named_schema_does_not_declare() {
+    String withExtra = NOTIFICATION.replace("\"cursor\":7,", "\"cursor\":7,\"stack\":\"x\",");
+
+    assertThatThrownBy(() -> strict.assertSchemaConforms("Notification", withExtra))
+        .isInstanceOf(AssertionError.class)
+        .hasMessageContaining("$.stack");
+  }
+
+  @Test
+  void should_fail_when_the_schema_is_not_in_the_contract() {
+    assertThatThrownBy(() -> strict.assertSchemaConforms("Nope", "{}"))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessageContaining("Nope");
+  }
+
   // ---- allOf and $ref ----
 
   @Test

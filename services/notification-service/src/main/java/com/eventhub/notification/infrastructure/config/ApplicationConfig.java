@@ -4,15 +4,21 @@ import com.eventhub.notification.application.port.in.GetUnreadCountUseCase;
 import com.eventhub.notification.application.port.in.ListNotificationsUseCase;
 import com.eventhub.notification.application.port.in.MarkAllReadUseCase;
 import com.eventhub.notification.application.port.in.MarkNotificationReadUseCase;
+import com.eventhub.notification.application.port.in.StreamNotificationsUseCase;
 import com.eventhub.notification.application.port.out.CorrelationIdProvider;
 import com.eventhub.notification.application.port.out.IdGenerator;
+import com.eventhub.notification.application.port.out.NotificationBroadcaster;
 import com.eventhub.notification.application.port.out.NotificationRepository;
+import com.eventhub.notification.application.port.out.StreamSlots;
 import com.eventhub.notification.application.service.GetUnreadCountService;
 import com.eventhub.notification.application.service.ListNotificationsService;
 import com.eventhub.notification.application.service.MarkAllReadService;
 import com.eventhub.notification.application.service.MarkNotificationReadService;
+import com.eventhub.notification.application.service.StreamNotificationsService;
 import com.eventhub.notification.application.service.StreamPolicy;
 import com.eventhub.notification.infrastructure.adapter.out.id.UuidV4IdGenerator;
+import com.eventhub.notification.infrastructure.adapter.out.live.InMemoryStreamSlots;
+import com.eventhub.notification.infrastructure.adapter.out.live.SinkNotificationBroadcaster;
 import com.eventhub.notification.infrastructure.adapter.out.persistence.R2dbcNotificationRepository;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -66,6 +72,27 @@ class ApplicationConfig {
   MarkNotificationReadUseCase markNotificationReadUseCase(
       NotificationRepository repository, Clock clock) {
     return new MarkNotificationReadService(repository, clock);
+  }
+
+  /** In memory, of this instance only: the scaling path is in ADR 0009. */
+  @Bean
+  NotificationBroadcaster notificationBroadcaster() {
+    return new SinkNotificationBroadcaster();
+  }
+
+  @Bean
+  StreamSlots streamSlots(NotificationProperties properties) {
+    return new InMemoryStreamSlots(properties.streams().maxPerUser());
+  }
+
+  @Bean
+  StreamNotificationsUseCase streamNotificationsUseCase(
+      NotificationRepository repository,
+      NotificationBroadcaster broadcaster,
+      StreamSlots slots,
+      StreamPolicy policy,
+      Clock clock) {
+    return new StreamNotificationsService(repository, broadcaster, slots, policy, clock);
   }
 
   @Bean

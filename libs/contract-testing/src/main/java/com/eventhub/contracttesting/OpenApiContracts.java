@@ -44,6 +44,20 @@ public final class OpenApiContracts {
    * does the check itself, as an opt-in, in {@link UndeclaredProperties}.
    */
   static OpenApiInteractionValidator validatorFor(Path spec, boolean ignoreUndeclaredProperties) {
+    return OpenApiInteractionValidator.createFor(spec.toUri().toString())
+        .withLevelResolver(levels(ignoreUndeclaredProperties))
+        .build();
+  }
+
+  /** The same, for a specification given as text (JSON or YAML). */
+  static OpenApiInteractionValidator validatorForInline(
+      String spec, boolean ignoreUndeclaredProperties) {
+    return OpenApiInteractionValidator.createForInlineApiSpecification(spec)
+        .withLevelResolver(levels(ignoreUndeclaredProperties))
+        .build();
+  }
+
+  private static LevelResolver levels(boolean ignoreUndeclaredProperties) {
     LevelResolver.Builder levels =
         LevelResolver.create()
             .withLevel("validation.request.body", Level.IGNORE)
@@ -54,8 +68,6 @@ public final class OpenApiContracts {
           .withLevel("validation.schema.unevaluatedProperties", Level.IGNORE)
           .withLevel("validation.schema.additionalProperties", Level.IGNORE);
     }
-    return OpenApiInteractionValidator.createFor(spec.toUri().toString())
-        .withLevelResolver(levels.build())
-        .build();
+    return levels.build();
   }
 }

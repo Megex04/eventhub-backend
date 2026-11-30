@@ -1,0 +1,12 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java
+@@ -88,7 +88,7 @@
+   private Mono<Void> write(ServerHttpResponse response, OpenStream stream) {
+     response.getHeaders().setContentType(MediaType.TEXT_EVENT_STREAM);
+     response.getHeaders().setCacheControl(CacheControl.noCache());
+-    response.getHeaders().set("X-Accel-Buffering", "no");
++    // MUTATION: no X-Accel-Buffering header
+     DataBufferFactory buffers = response.bufferFactory();
+     // The stream is subscribed first, so the live source is already buffering when the opening
+     // comment makes the server send the headers: a client that sees the stream open has missed

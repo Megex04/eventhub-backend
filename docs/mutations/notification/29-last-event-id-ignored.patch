@@ -1,0 +1,12 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java
+@@ -58,7 +58,7 @@
+           requireStillValid(session);
+           return streams.open(
+               new StreamNotificationsUseCase.Command(
+-                  session.userId(), parse(lastEventId), session.expiresAt()));
++                  session.userId(), parse(lastEventId).isPresent() ? OptionalLong.empty() : OptionalLong.empty(), session.expiresAt())); // MUTATION: Last-Event-ID is validated and then ignored
+         })
+         .flatMap(stream -> write(exchange.getResponse(), stream));
+   }

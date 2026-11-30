@@ -38,6 +38,10 @@ docs/mutations/notification/run.sh 01     # una
 | 25-size-limit-removed | desaparece el maximo de `size`, en el caso de uso y en el contrato | 3 | NotificationQueriesTest, RequestValidationIT |
 | 26-validator-ignores-response-headers | el validador ignora las cabeceras de respuesta obligatorias que faltan (el `Retry-After` del 429) | 1 | ResponseConformanceTest |
 | 27-undeclared-properties-check-disabled | el comprobador opt-in de propiedades no declaradas no hace nada | 6 | ResponseConformanceTest |
+| 28-broadcaster-without-user-filter | el difusor entrega a cada stream lo publicado para cualquier usuario | 3 | SinkNotificationBroadcasterTest, StreamIsolationIT, StreamNotificationsServiceTest |
+| 29-last-event-id-ignored | el stream valida `Last-Event-ID` pero lo ignora: no reanuda | 4 | StreamHeartbeatIT, StreamIsolationIT, StreamResumeIT |
+| 30-stream-without-accel-buffering-header | el stream sale sin `X-Accel-Buffering: no` | 1 | StreamFormatIT |
+| 31-stream-compression-enabled | la compresion se activa tambien para `text/event-stream` | 1 | StreamFormatIT |
 
 Las mutaciones 11, 14, 15 y 16 las detecta, entre otros, el test de dos usuarios con datos mezclados
 (`should_keep_every_operation_inside_the_users_own_data_...`), que cubre contador, listado, marcar leida y
@@ -47,7 +51,8 @@ Resultado medido el 2026-11-28 sobre el hito N4 (dominio, aplicacion y persisten
 las 17-22 sobre N5a (errores, seguridad y correlacion; las 17, 21 y 22 las rompe un solo test cada una). Las 17-22 se
 volvieron a medir sobre el arbol final de N5a, tras el fix (traceId en el cuerpo, `Retry-After` configurable y redondeado hacia arriba)
 y tras quitar las ramas inalcanzables (403, 415, `AuthenticationException`): los mismos numeros. Las 23-27 se midieron
-sobre el arbol final de N5b. Las 26 y 27 viven en `libs/contract-testing`: `run.sh` cuenta tambien los tests de esa libreria.
+sobre el arbol final de N5b. Las 28-31 se midieron sobre N5c1 (endpoint SSE). **Las 05 y 06 ya no aplican** desde que N5a modifico
+`StreamNotificationsService`: se regeneran en la pasada final de N5. Las 26 y 27 viven en `libs/contract-testing`: `run.sh` cuenta tambien los tests de esa libreria.
 La 25 quita el maximo en los dos sitios (caso de uso y contrato): quitar solo uno no se veria, porque el otro lo sigue
 imponiendo (defensa en profundidad). Las 09-11 y
-las 18-25 necesitan Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.
+las 18-25 y 28-31 necesitan Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.
