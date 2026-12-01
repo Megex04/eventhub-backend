@@ -6,11 +6,18 @@ import java.net.http.HttpClient;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 
 /**
@@ -41,7 +48,11 @@ public final class SseClient implements AutoCloseable {
     }
   }
 
+  /** The longest a read waits: well over any heartbeat the tests use, far below a hung build. */
+  private static final Duration READ_TIMEOUT = Duration.ofSeconds(30);
+
   private static final HttpClient HTTP = HttpClient.newHttpClient();
+  private static final ExecutorService READER = Executors.newVirtualThreadPerTaskExecutor();
 
   private final HttpResponse<Stream<String>> response;
   private final Iterator<String> lines;
@@ -96,8 +107,28 @@ public final class SseClient implements AutoCloseable {
     return body.toString();
   }
 
-  /** Blocks until the next complete event (comments included); null when the stream has ended. */
+  /**
+   * Blocks until the next complete event (comments included); null when the stream has ended. It
+   * waits at most {@link #READ_TIMEOUT}: a stream that should have ended, or should have said
+   * something, and does not, fails the test instead of hanging it.
+   */
   public Event next() {
+    Future<Event> read = READER.submit(this::readNext);
+    try {
+      return read.get(READ_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+    } catch (TimeoutException e) {
+      read.cancel(true);
+      close();
+      throw new AssertionError("The stream said nothing for " + READ_TIMEOUT, e);
+    } catch (ExecutionException e) {
+      throw new AssertionError("The stream could not be read", e.getCause());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new AssertionError("Interrupted while reading the stream", e);
+    }
+  }
+
+  private Event readNext() {
     List<String> raw = new ArrayList<>();
     while (lines.hasNext()) {
       String line = lines.next();

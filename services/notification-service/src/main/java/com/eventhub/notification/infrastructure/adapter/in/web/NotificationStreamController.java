@@ -94,7 +94,11 @@ class NotificationStreamController {
     // comment makes the server send the headers: a client that sees the stream open has missed
     // nothing that is published after that.
     Flux<String> frames =
-        Flux.merge(stream.events().map(events::frame), Mono.fromSupplier(events::opened));
+        Flux.merge(stream.events().map(events::frame), Mono.fromSupplier(events::opened))
+            // Whatever ends the stream, the client sees it end like any other end: no error event,
+            // no half-written frame. It reconnects with its last id and the database has the rest.
+            // The use case has already recorded why: the reason, the last cursor, the class.
+            .onErrorResume(error -> Flux.empty());
     return response.writeAndFlushWith(frames.map(frame -> Mono.just(buffer(buffers, frame))));
   }
 

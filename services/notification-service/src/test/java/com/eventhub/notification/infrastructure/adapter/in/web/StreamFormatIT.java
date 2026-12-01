@@ -4,6 +4,7 @@ import static com.eventhub.notification.support.Conformance.CONTRACT;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.eventhub.notification.domain.Notification;
+import com.eventhub.notification.support.Conformance;
 import com.eventhub.notification.support.SseClient;
 import com.eventhub.notification.support.StreamIT;
 import com.eventhub.notification.support.WebTest;
@@ -107,19 +108,17 @@ class StreamFormatIT extends StreamIT {
   }
 
   @Test
-  void should_answer_406_as_a_problem_when_the_client_accepts_only_json() {
-    client
-        .get()
-        .uri(STREAM)
-        .accept(MediaType.APPLICATION_JSON)
-        .headers(h -> h.setBearerAuth(TestTokens.forUser(UUID.randomUUID())))
-        .exchange()
-        .expectStatus()
-        .isEqualTo(406)
-        .expectHeader()
-        .contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON)
-        .expectBody()
-        .jsonPath("$.type")
-        .isEqualTo("https://eventhub.dev/problems/not-acceptable");
+  void should_answer_406_as_a_problem_that_conforms_when_the_client_accepts_only_json() {
+    String body =
+        Conformance.conforms(
+            client
+                .get()
+                .uri(STREAM)
+                .accept(MediaType.APPLICATION_JSON)
+                .headers(h -> h.setBearerAuth(TestTokens.forUser(UUID.randomUUID())))
+                .exchange(),
+            406);
+
+    assertThat(body).contains("\"type\":\"https://eventhub.dev/problems/not-acceptable\"");
   }
 }

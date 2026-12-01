@@ -68,7 +68,8 @@ class StreamsAndPoolIT {
             new SinkNotificationBroadcaster(),
             new InMemoryStreamSlots(5),
             new StreamPolicy(500, 100, Duration.ofSeconds(20)),
-            Clock.systemUTC());
+            Clock.systemUTC(),
+            closure -> {});
     // Eight streams, no demand: each reads its first page and then waits for its client.
     List<TestSubscriber<StreamEvent>> clients = new ArrayList<>();
     for (UUID user : users) {

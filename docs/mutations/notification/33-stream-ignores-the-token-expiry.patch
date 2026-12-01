@@ -1,0 +1,14 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+@@ -186,9 +186,7 @@
+               notifications.cast(StreamEvent.class).doOnTerminate(ended::tryEmitEmpty),
+               heartbeats,
+               live.overflow())
+-          .takeUntilOther(
+-              Mono.delay(untilTokenExpires())
+-                  .doOnNext(tick -> reason.compareAndSet(null, StreamCloseReason.TOKEN_EXPIRED)))
++          // MUTATION: the stream does not end when the token expires
+           .doFinally(signal -> live.close());
+     }
+ 

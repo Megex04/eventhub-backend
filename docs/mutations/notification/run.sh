@@ -7,6 +7,10 @@
 #   docs/mutations/notification/run.sh 01         # only the one whose file name starts with 01
 #   docs/mutations/notification/run.sh --check    # only checks that every patch still applies
 #
+# A mutation with a line in families.conf runs only its family of tests (unit | integration); one
+# without runs the whole module. A measurement that exceeds MUTATION_TIMEOUT (900 s) is reported as
+# CUELGUE and counts as a survivor.
+#
 # --check is cheap (no build) and fails loudly if a patch no longer applies, which happens when
 # the code around it changes. Run it when closing each milestone.
 #
@@ -38,6 +42,9 @@ SERVICE=services/notification-service
 REPORTS=$SERVICE/target
 # The patches of the conformance check live in this library: its tests count too.
 LIB_REPORTS=libs/contract-testing/target
+FAMILIES=docs/mutations/notification/families.conf
+# Seconds one measurement may take before it is called a hang (CUELGUE) and stopped.
+MEASURE_TIMEOUT=${MUTATION_TIMEOUT:-900}
 
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
   echo "The working tree has uncommitted changes; commit or stash them first." >&2
@@ -50,8 +57,14 @@ applied=""
 # Always put the code back, whatever happens: the suite failing, Ctrl+C, kill, or an error here.
 restore() {
   if [ -n "$applied" ]; then
-    git apply -R "$applied" 2>/dev/null \
-      || git checkout -- "$SERVICE/src/main" libs/contract-testing/src/main contracts/openapi
+    # Only ever undo the patch itself. There is no fallback to git checkout: it would throw away
+    # every uncommitted change of the files it names, which is how a hand-reverted patch once took
+    # a milestone's work with it. If the patch is not (or no longer) applied, say so and stop there.
+    if git apply -R --check "$applied" 2>/dev/null; then
+      git apply -R "$applied"
+    else
+      echo "WARNING: $applied is not applied, or the code around it changed: nothing was reverted. Look at git status." >&2
+    fi
     applied=""
   fi
 }
@@ -65,10 +78,30 @@ for patch in docs/mutations/notification/${1:-}*.patch; do
 
   rm -rf "$REPORTS/surefire-reports" "$REPORTS/failsafe-reports" \
          "$LIB_REPORTS/surefire-reports" "$LIB_REPORTS/failsafe-reports"
-  log=$(./mvnw -pl $SERVICE -am verify \
-        -Dmaven.test.failure.ignore=true -Dspotless.check.skip=true -Djacoco.skip=true 2>&1)
+  # Only the family of tests that can see this mutation (families.conf), when it has one: a full
+  # suite per mutation is slow and, on a tight machine, how a measurement turns into a hang.
+  family=()
+  family_line=$(grep -E "^${name%%-*}[[:space:]]" "$FAMILIES" 2>/dev/null | head -1 || true)
+  if [ -n "$family_line" ]; then
+    unit=$(echo "$family_line" | awk -F'|' '{print $1}' | sed -E 's/^[0-9]+[[:space:]]+//; s/[[:space:]]+$//')
+    it=$(echo "$family_line" | awk -F'|' '{print $2}' | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+    # MoneyTest keeps the domain-tests execution of the pom, which fails when it finds no test.
+    family=("-Dtest=MoneyTest,${unit}" "-Dit.test=${it:-NoSuchIT}"
+            -Dsurefire.failIfNoSpecifiedTests=false -Dfailsafe.failIfNoSpecifiedTests=false)
+  fi
 
-  if echo "$log" | grep -q "COMPILATION ERROR"; then
+  # Two ceilings: the forked test JVM is killed by Maven after 10 minutes (so no JVM is left behind),
+  # and the whole measurement by timeout after 15. A mutation that makes a test wait for ever is a
+  # finding to follow up, not a reason to keep the machine busy for an hour.
+  log=$(timeout -k 30 "$MEASURE_TIMEOUT" ./mvnw -B -pl $SERVICE -am verify "${family[@]}" \
+        -Dsurefire.timeout=600 -Dfailsafe.timeout=600 \
+        -Dmaven.test.failure.ignore=true -Dspotless.check.skip=true -Djacoco.skip=true 2>&1)
+  status=$?
+
+  if [ "$status" -eq 124 ] || [ "$status" -eq 137 ] || echo "$log" | grep -q "There was a timeout or other error in the fork"; then
+    echo "| $name | CUELGUE | the measurement exceeded its time limit: follow it up, and look for java processes left behind |"
+    survivors=$((survivors + 1))
+  elif echo "$log" | grep -q "COMPILATION ERROR"; then
     echo "| $name | does not compile | |"
     survivors=$((survivors + 1))
   else

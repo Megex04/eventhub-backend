@@ -24,7 +24,14 @@ applied=""
 # Always put the code back, whatever happens: the suite failing, Ctrl+C, kill, or an error here.
 restore() {
   if [ -n "$applied" ]; then
-    git apply -R "$applied" 2>/dev/null || git checkout -- services/booking-service/src/main
+    # Only ever undo the patch itself. There is no fallback to git checkout: it would throw away
+    # every uncommitted change of the files it names. If the patch is not (or no longer) applied,
+    # say so and stop there.
+    if git apply -R --check "$applied" 2>/dev/null; then
+      git apply -R "$applied"
+    else
+      echo "WARNING: $applied is not applied, or the code around it changed: nothing was reverted. Look at git status." >&2
+    fi
     applied=""
   fi
 }

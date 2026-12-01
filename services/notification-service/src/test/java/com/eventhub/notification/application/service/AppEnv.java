@@ -31,11 +31,12 @@ final class AppEnv {
   final SinkNotificationBroadcaster broadcaster = new SinkNotificationBroadcaster();
   final InMemoryStreamSlots slots = new InMemoryStreamSlots(MAX_STREAMS);
   final SequentialIdGenerator ids = new SequentialIdGenerator(1);
+  final RecordingStreamClosures closures = new RecordingStreamClosures();
 
   private int messages;
 
   StreamNotificationsService streams(StreamPolicy policy) {
-    return new StreamNotificationsService(repository, broadcaster, slots, policy, clock);
+    return new StreamNotificationsService(repository, broadcaster, slots, policy, clock, closures);
   }
 
   StreamNotificationsService streams() {

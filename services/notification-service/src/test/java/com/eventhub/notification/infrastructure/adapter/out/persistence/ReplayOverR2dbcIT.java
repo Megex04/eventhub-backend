@@ -101,7 +101,8 @@ class ReplayOverR2dbcIT {
             new SinkNotificationBroadcaster(),
             new InMemoryStreamSlots(5),
             new StreamPolicy(500, 100, Duration.ofSeconds(20)),
-            Clock.systemUTC());
+            Clock.systemUTC(),
+            closure -> {});
     OpenStream stream = service.open(new Command(user, OptionalLong.of(0), FAR)).block();
     TestSubscriber<StreamEvent> received = TestSubscriber.create();
     stream.events().subscribe(received);

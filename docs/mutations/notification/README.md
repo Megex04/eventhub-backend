@@ -15,7 +15,7 @@ docs/mutations/notification/run.sh 01     # una
 | 02-mark-read-by-skips-ownership-check | `markReadBy` no comprueba el propietario: una notificacion ajena se marca leida | 3 | NotificationTest |
 | 03-stream-without-cursor-dedupe | el vivo ya no descarta lo que tiene cursor menor o igual al ultimo enviado: lo que esta en la relectura y en el buffer sale dos veces | 9 | StreamNotificationsServiceTest |
 | 04-stream-truncates-the-replay-to-one-page | la reanudacion lee una sola pagina y no sigue hasta agotar las pendientes | 12 | StreamNotificationsServiceTest |
-| 05-stream-does-not-release-the-slot-when-it-ends | el slot no se libera cuando el stream termina, falla o se cancela | 11 | StreamLeakTest, StreamNotificationsServiceTest |
+| 05-stream-does-not-release-the-slot-when-it-ends | el slot no se libera cuando el stream termina, falla o se cancela | 14 | StreamClosureIT, StreamLeakTest, StreamLimitsIT, StreamNotificationsServiceTest |
 | 06-close-does-not-release-the-slot | `close()` de un stream que nunca se suscribio no libera el slot | 4 | StreamLeakTest, StreamNotificationsServiceTest |
 | 07-record-fails-when-publishing-fails | un fallo al publicar en vivo hace fallar `RecordNotification` (no se hace ack) | 3 | RecordNotificationServiceTest |
 | 08-stream-subscribes-to-live-after-the-first-read | se suscribe a lo vivo despues de la primera lectura: lo que llega durante la relectura se pierde | 2 | StreamNotificationsServiceTest |
@@ -27,7 +27,7 @@ docs/mutations/notification/run.sh 01     # una
 | 14-mark-all-read-without-user-filter | `markAllRead` sin filtro de `user_id`: marca las de todos | 2 | R2dbcNotificationRepositoryContractIT |
 | 15-list-without-user-filter | el listado y su total sin filtro de `user_id` | 4 | R2dbcNotificationRepositoryContractIT |
 | 16-unread-count-without-user-filter | el contador de no leidas sin filtro de `user_id` | 3 | R2dbcNotificationRepositoryContractIT, StreamsAndPoolIT |
-| 17-subscribe-timer-not-cancelled-on-subscribe | el temporizador de `subscribeWithin` no se cancela al suscribirse el stream | 1 | StreamNotificationsServiceTest |
+| 17-subscribe-timer-not-cancelled-on-subscribe | el temporizador de `subscribeWithin` no se cancela al suscribirse el stream | 2 | StreamClosuresTest, StreamNotificationsServiceTest |
 | 18-any-subject-is-accepted | cualquier `sub` se acepta como `userId`, aunque no sea un UUID | 2 | SecurityIT |
 | 19-the-500-leaks-the-exception-message | el 500 devuelve el mensaje de la excepcion en el ProblemDetail | 5 | CorrelationIdIT, ProblemHandlerIT |
 | 20-429-without-retry-after | el 429 de `too-many-streams` sale sin la cabecera `Retry-After` | 3 | ProblemHandlerIT, RetryAfterConfigIT, RetryAfterRoundingIT |
@@ -42,6 +42,9 @@ docs/mutations/notification/run.sh 01     # una
 | 29-last-event-id-ignored | el stream valida `Last-Event-ID` pero lo ignora: no reanuda | 4 | StreamHeartbeatIT, StreamIsolationIT, StreamResumeIT |
 | 30-stream-without-accel-buffering-header | el stream sale sin `X-Accel-Buffering: no` | 1 | StreamFormatIT |
 | 31-stream-compression-enabled | la compresion se activa tambien para `text/event-stream` | 1 | StreamFormatIT |
+| 32-slot-not-released-when-the-response-is-cancelled | el slot no se libera cuando el cliente cancela la respuesta (si el stream termina o falla, si lo libera) | 9 | StreamClosureIT, StreamLeakTest, StreamLimitsIT, StreamNotificationsServiceTest |
+| 33-stream-ignores-the-token-expiry | el stream no termina en el `exp` del token | 5 | StreamClosureIT, StreamClosuresTest, StreamLeakTest, StreamNotificationsServiceTest |
+| 34-mid-stream-error-reaches-the-client | un fallo a mitad de stream no se convierte en un final limpio: llega al manejador de errores por defecto, que lo registra con su mensaje y su pila | 1 | StreamClosureIT |
 
 Las mutaciones 11, 14, 15 y 16 las detecta, entre otros, el test de dos usuarios con datos mezclados
 (`should_keep_every_operation_inside_the_users_own_data_...`), que cubre contador, listado, marcar leida y
@@ -52,9 +55,25 @@ las 17-22 sobre N5a (errores, seguridad y correlacion; las 17, 21 y 22 las rompe
 volvieron a medir sobre el arbol final de N5a, tras el fix (traceId en el cuerpo, `Retry-After` configurable y redondeado hacia arriba)
 y tras quitar las ramas inalcanzables (403, 415, `AuthenticationException`): los mismos numeros. Las 23-27 se midieron
 sobre el arbol final de N5b. Las 28-31 se midieron sobre N5c1 (endpoint SSE). Las 05 y 06 dejaron de aplicar cuando N5a
-modifico `StreamNotificationsService` y nadie lo vio; se regeneraron y se midieron de nuevo (11 y 4 tests). Para que no
+modifico `StreamNotificationsService` y nadie lo vio; se regeneraron en N5c1 y otra vez en N5c2 (cambia el codigo que
+rodean: 05, 06 y 17). Para que no
 vuelva a pasar, `run.sh --check` comprueba sin compilar que todos los parches aplican y falla con ruido si alguno no:
 se ejecuta al cierre de cada hito. Las 26 y 27 viven en `libs/contract-testing`: `run.sh` cuenta tambien los tests de esa libreria.
 La 25 quita el maximo en los dos sitios (caso de uso y contrato): quitar solo uno no se veria, porque el otro lo sigue
-imponiendo (defensa en profundidad). Las 09-11 y
-las 18-25 y 28-31 necesitan Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.
+imponiendo (defensa en profundidad). Las 32-34 se midieron sobre N5c2 (cierre del stream).
+
+## Como se mide
+
+- **Familia de tests.** Cada mutacion de stream (05, 06, 17, 28-34) solo ejecuta la familia que puede verla, la de
+  `families.conf` (`Stream*Test`, `*Closures*Test`, `FailureLoggingTest`, `SinkNotificationBroadcasterTest`,
+  `InMemoryStreamSlotsTest` y `Stream*IT`). Una mutacion sin linea en ese fichero ejecuta el modulo entero. El numero
+  de la tabla es el de esa familia.
+- **Plazos.** La JVM de tests muere a los 10 min (`-Dsurefire.timeout`) y la medicion entera a los 15
+  (`MUTATION_TIMEOUT`): si salta, la fila dice `CUELGUE`, cuenta como superviviente y hay que abrir seguimiento. Dentro
+  de los tests, JUnit corta a los 60 s, todo `StepVerifier.verify()` a los 10 s y el cliente SSE de test espera 30 s a
+  un evento.
+- **El arbol no se restaura con `git checkout`.** `run.sh` solo deshace el parche con `git apply -R`; si no esta
+  aplicado, avisa y no toca nada. Un respaldo con `git checkout` ya costo trabajo sin commitear una vez.
+- **Antes de cerrar un hito:** `run.sh --check`.
+
+Las 09-11 y las 18-25 y 28-34 necesitan Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.

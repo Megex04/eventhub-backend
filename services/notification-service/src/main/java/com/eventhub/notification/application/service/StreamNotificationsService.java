@@ -6,19 +6,25 @@ import com.eventhub.notification.application.port.in.StreamNotificationsUseCase;
 import com.eventhub.notification.application.port.in.StreamOverflowException;
 import com.eventhub.notification.application.port.out.NotificationBroadcaster;
 import com.eventhub.notification.application.port.out.NotificationRepository;
+import com.eventhub.notification.application.port.out.StreamClosures;
 import com.eventhub.notification.application.port.out.StreamSlots;
 import com.eventhub.notification.application.port.out.StreamSlots.Slot;
+import com.eventhub.notification.application.stream.StreamCloseReason;
 import com.eventhub.notification.domain.InvalidValueException;
 import com.eventhub.notification.domain.Notification;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.OptionalLong;
 import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import reactor.core.Disposable;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
+import reactor.core.publisher.SignalType;
 import reactor.core.publisher.Sinks;
 
 /**
@@ -45,18 +51,21 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
   private final StreamSlots slots;
   private final StreamPolicy policy;
   private final Clock clock;
+  private final StreamClosures closures;
 
   public StreamNotificationsService(
       NotificationRepository repository,
       NotificationBroadcaster broadcaster,
       StreamSlots slots,
       StreamPolicy policy,
-      Clock clock) {
+      Clock clock,
+      StreamClosures closures) {
     this.repository = repository;
     this.broadcaster = broadcaster;
     this.slots = slots;
     this.policy = policy;
     this.clock = clock;
+    this.closures = closures;
   }
 
   /** The slot is taken here, before any stream exists: over the limit this Mono fails. */
@@ -84,12 +93,20 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
     private final Command command;
     private final Slot slot;
     private final Disposable unsubscribedGuard;
+    private final AtomicLong lastSent = new AtomicLong();
+    private final AtomicBoolean reported = new AtomicBoolean();
+    private final AtomicReference<StreamCloseReason> reason = new AtomicReference<>();
+    private final AtomicReference<Throwable> failure = new AtomicReference<>();
 
     private HeldStream(Command command, Slot slot) {
       this.command = command;
       this.slot = slot;
       this.unsubscribedGuard =
-          Mono.delay(policy.subscribeWithin()).subscribe(tick -> slot.release());
+          Mono.delay(policy.subscribeWithin())
+              .subscribe(tick -> {
+                slot.release();
+                report(StreamCloseReason.SUBSCRIBE_TIMEOUT);
+              });
     }
 
     @Override
@@ -99,18 +116,56 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
                 unsubscribedGuard.dispose();
                 return build();
               })
-          .doFinally(signal -> slot.release());
+          .doOnError(this::failed)
+          .doFinally(signal -> {
+            slot.release();
+            report(reasonOf(signal));
+          });
     }
 
     @Override
     public void close() {
       unsubscribedGuard.dispose();
       slot.release();
+      report(StreamCloseReason.CLIENT_DISCONNECT);
+    }
+
+    /** An overflow is the client's doing and has its own reason; any other failure is an error. */
+    private void failed(Throwable error) {
+      failure.set(error);
+      reason.compareAndSet(
+          null,
+          error instanceof StreamOverflowException
+              ? StreamCloseReason.OVERFLOW
+              : StreamCloseReason.ERROR);
+    }
+
+    /** A reason set while the stream ran wins; otherwise a cancellation is the client leaving. */
+    private StreamCloseReason reasonOf(SignalType signal) {
+      StreamCloseReason known = reason.get();
+      if (known != null) {
+        return known;
+      }
+      return signal == SignalType.CANCEL
+          ? StreamCloseReason.CLIENT_DISCONNECT
+          : StreamCloseReason.ERROR;
+    }
+
+    /** Once per stream, whatever combination of close, cancel and timeout happens. */
+    private void report(StreamCloseReason closedFor) {
+      if (!reported.compareAndSet(false, true)) {
+        return;
+      }
+      long last = lastSent.get();
+      closures.closed(
+          new StreamClosures.Closure(
+              closedFor,
+              last == 0 ? OptionalLong.empty() : OptionalLong.of(last),
+              Optional.ofNullable(failure.get()).map(error -> error.getClass())));
     }
 
     private Flux<StreamEvent> build() {
       LiveBuffer live = LiveBuffer.start(broadcaster.subscribe(command.userId()), policy);
-      AtomicLong lastSent = new AtomicLong();
       Flux<StreamEvent> notifications =
           replay(command)
               .concatWith(Flux.defer(() -> live.drain(lastSent)))
@@ -131,7 +186,9 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
               notifications.cast(StreamEvent.class).doOnTerminate(ended::tryEmitEmpty),
               heartbeats,
               live.overflow())
-          .takeUntilOther(Mono.delay(untilTokenExpires()))
+          .takeUntilOther(
+              Mono.delay(untilTokenExpires())
+                  .doOnNext(tick -> reason.compareAndSet(null, StreamCloseReason.TOKEN_EXPIRED)))
           .doFinally(signal -> live.close());
     }
 
