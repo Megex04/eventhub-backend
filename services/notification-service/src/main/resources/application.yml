@@ -25,6 +25,39 @@ spring:
     password: ${RABBITMQ_PASSWORD}
     connection-timeout: 5s
     channel-rpc-timeout: 5s
+  cloud:
+    function:
+      definition: bookingEvents
+    stream:
+      bindings:
+        # The one consumer of the booking events (ADR 0010): one queue, four routing keys, one thread.
+        bookingEvents-in-0:
+          destination: eventhub.events
+          group: notification-booking-events
+          consumer:
+            concurrency: 1
+            # Retries happen in process, with backoff; when they run out the message is republished
+            # to the dead-letter queue. The sum of the waits (1+2+4+8 s) is how long a failing
+            # message holds the queue, and the block timeout of the consumer stays below the cap.
+            max-attempts: 5
+            back-off-initial-interval: 1000
+            back-off-multiplier: 2.0
+            back-off-max-interval: 30000
+      rabbit:
+        bindings:
+          bookingEvents-in-0:
+            consumer:
+              exchange-type: topic
+              # The queue is named after the group alone: notification-booking-events (and its .dlq).
+              queue-name-group-only: true
+              binding-routing-key: booking.booking.confirmed.v1,booking.booking.expired.v1,booking.booking.cancelled.v1,booking.booking.payment-refunded.v1
+              binding-routing-key-delimiter: ","
+              auto-bind-dlq: true
+              dead-letter-queue-name: notification-booking-events.dlq
+              republish-to-dlq: true
+              requeue-rejected: false
+              # One message at a time: with a single writer the cursor follows the commit order.
+              prefetch: 1
   security:
     oauth2:
       resourceserver:
@@ -84,6 +117,9 @@ logging:
 # Tunables of the service (see NotificationProperties). Validated at startup: a bad value stops it.
 eventhub:
   notification:
+    messaging:
+      # Below back-off-max-interval of the binding; see NotificationProperties.Messaging.
+      block-timeout: 10s
     streams:
       max-per-user: 5
       resume-page-size: 500

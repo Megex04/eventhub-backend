@@ -7,6 +7,20 @@ management:
 
 spring:
   rabbitmq:
-    # The broker is not used by the web tests (no consumer yet): the properties only have to exist.
+    # Only the consumer test brings a broker (SharedRabbit overrides these); the others never start
+    # the consumer, so the properties only have to exist.
     username: test
     password: test
+  cloud:
+    stream:
+      bindings:
+        bookingEvents-in-0:
+          consumer:
+            # The binding does not start with the context: a cached context would keep competing for
+            # the queue with the one under test. The consumer test starts and stops it itself.
+            auto-startup: false
+            # Short waits, so a message that exhausts its attempts reaches the DLQ in about a second.
+            max-attempts: 5
+            back-off-initial-interval: 200
+            back-off-multiplier: 2.0
+            back-off-max-interval: 800

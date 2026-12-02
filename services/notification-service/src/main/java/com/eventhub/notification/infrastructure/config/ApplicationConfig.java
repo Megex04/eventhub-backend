@@ -4,6 +4,7 @@ import com.eventhub.notification.application.port.in.GetUnreadCountUseCase;
 import com.eventhub.notification.application.port.in.ListNotificationsUseCase;
 import com.eventhub.notification.application.port.in.MarkAllReadUseCase;
 import com.eventhub.notification.application.port.in.MarkNotificationReadUseCase;
+import com.eventhub.notification.application.port.in.RecordNotificationUseCase;
 import com.eventhub.notification.application.port.in.StreamNotificationsUseCase;
 import com.eventhub.notification.application.port.out.CorrelationIdProvider;
 import com.eventhub.notification.application.port.out.IdGenerator;
@@ -16,6 +17,7 @@ import com.eventhub.notification.application.service.GetUnreadCountService;
 import com.eventhub.notification.application.service.ListNotificationsService;
 import com.eventhub.notification.application.service.MarkAllReadService;
 import com.eventhub.notification.application.service.MarkNotificationReadService;
+import com.eventhub.notification.application.service.RecordNotificationService;
 import com.eventhub.notification.application.service.StreamNotificationsService;
 import com.eventhub.notification.application.service.StreamPolicy;
 import com.eventhub.notification.infrastructure.adapter.out.id.UuidV4IdGenerator;
@@ -99,6 +101,16 @@ class ApplicationConfig {
   @Bean
   LiveDeliveryFailures liveDeliveryFailures(MeterRegistry registry) {
     return new MicrometerLiveDeliveryFailures(registry);
+  }
+
+  @Bean
+  RecordNotificationUseCase recordNotificationUseCase(
+      NotificationRepository repository,
+      NotificationBroadcaster broadcaster,
+      IdGenerator ids,
+      Clock clock,
+      LiveDeliveryFailures failures) {
+    return new RecordNotificationService(repository, broadcaster, ids, clock, failures);
   }
 
   @Bean
