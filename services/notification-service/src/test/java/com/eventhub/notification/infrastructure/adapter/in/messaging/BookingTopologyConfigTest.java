@@ -13,8 +13,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
 import org.springframework.boot.convert.DurationStyle;
+import org.springframework.boot.env.YamlPropertySourceLoader;
+import org.springframework.core.env.EnumerablePropertySource;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -101,12 +102,48 @@ class BookingTopologyConfigTest {
     assertThat(blockTimeout).isLessThan(longestBackoff);
   }
 
+  @Test
+  void should_retry_five_times_with_a_doubling_backoff_up_to_thirty_seconds_when_in_production() {
+    assertThat(yml.getProperty(IN + "consumer.max-attempts")).isEqualTo("5");
+    assertThat(yml.getProperty(IN + "consumer.back-off-initial-interval")).isEqualTo("1000");
+    assertThat(yml.getProperty(IN + "consumer.back-off-multiplier")).isEqualTo("2.0");
+    assertThat(yml.getProperty(IN + "consumer.back-off-max-interval")).isEqualTo("30000");
+  }
+
+  @Test
+  void should_not_retry_a_major_version_it_does_not_read_when_the_consumer_is_configured() {
+    String key = UnsupportedVersionException.class.getName();
+
+    assertThat(yml.stringPropertyNames())
+        .filteredOn(
+            name -> name.startsWith(IN + "consumer.retryable-exceptions") && name.contains(key))
+        .singleElement()
+        .satisfies(name -> assertThat(yml.getProperty(name)).isEqualTo("false"));
+    assertThat(yml.stringPropertyNames())
+        .noneMatch(name ->
+            name.contains("retryable-exceptions") && name.contains("PoisonMessageException"));
+  }
+
   // ---- helpers ----
 
+  /**
+   * The way Spring Boot itself flattens the file, so the names are the ones a binding is bound by.
+   */
   private static Properties load() {
-    YamlPropertiesFactoryBean yaml = new YamlPropertiesFactoryBean();
-    yaml.setResources(new ClassPathResource("application.yml"));
-    return yaml.getObject();
+    try {
+      EnumerablePropertySource<?> source =
+          (EnumerablePropertySource<?>)
+              new YamlPropertySourceLoader()
+                  .load("application", new ClassPathResource("application.yml"))
+                  .getFirst();
+      Properties flat = new Properties();
+      for (String name : source.getPropertyNames()) {
+        flat.setProperty(name, String.valueOf(source.getProperty(name)));
+      }
+      return flat;
+    } catch (IOException e) {
+      throw new AssertionError("could not read application.yml", e);
+    }
   }
 
   /** The routing key a schema of the contract states in its description. */

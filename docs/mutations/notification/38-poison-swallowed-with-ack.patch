@@ -1,0 +1,12 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java
+index 955e3f0..5fe6f08 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java
+@@ -90,7 +90,6 @@ class BookingEventsConsumer {
+       throw e;
+     } catch (PoisonMessageException | InvalidValueException e) {
+       failed(Outcome.POISON, attempt, false, e);
+-      throw e;
+     } catch (RuntimeException e) {
+       failed(Outcome.FAILED, attempt, false, e);
+       throw e;

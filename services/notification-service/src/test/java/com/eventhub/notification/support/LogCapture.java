@@ -2,6 +2,7 @@ package com.eventhub.notification.support;
 
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.read.ListAppender;
 import java.util.List;
 import org.slf4j.LoggerFactory;
@@ -28,6 +29,22 @@ public final class LogCapture implements AutoCloseable {
 
   public List<ILoggingEvent> events() {
     return List.copyOf(appender.list);
+  }
+
+  /**
+   * Everything the lines say, flattened: each formatted message, its MDC values and, when there is
+   * one, the exception with its causes and its stack. What a test looks for must be in none of it.
+   */
+  public String everything() {
+    StringBuilder text = new StringBuilder();
+    for (ILoggingEvent event : events()) {
+      text.append(event.getFormattedMessage()).append(' ').append(event.getMDCPropertyMap());
+      if (event.getThrowableProxy() != null) {
+        text.append(' ').append(ThrowableProxyUtil.asString(event.getThrowableProxy()));
+      }
+      text.append(' ');
+    }
+    return text.toString();
   }
 
   public void clear() {

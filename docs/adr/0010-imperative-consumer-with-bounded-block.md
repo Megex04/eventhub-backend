@@ -1,6 +1,6 @@
 # 0010. Consumidor imperativo con `block(timeout)` acotado
 
-- Estado: aceptada (N6a: topologia y camino feliz; N6b y N6c completan los fallos y el extremo a extremo)
+- Estado: aceptada (N6a: topologia y camino feliz; N6b: fallos y DLQ; N6c completa el extremo a extremo)
 - Fecha: 2026-12-01
 - Alcance: `notification-service`
 
@@ -43,6 +43,48 @@ Las routing keys salen de la descripcion de cada esquema de `contracts/events`; 
 de ahi y las compara con `application.yml`. `booking.booking.created.v1` **no** se enlaza: `BookingCreated` no
 genera notificacion, asi que ni siquiera llega a la cola. El tipo desconocido que si llegue (N6b) se confirma con ack.
 
+## Que pasa con cada mensaje (N6b)
+
+| Mensaje | Intentos | Resultado | `consumed{outcome}` |
+|---|---|---|---|
+| Valido y aplicado | 1 | ack, fila nueva y emision SSE | `recorded` |
+| Duplicado (misma `messageId` y usuario) | 1 | ack, sin fila ni emision | `duplicate` |
+| Tipo desconocido con envelope valido, o `BookingCreated` | 1 | ack + log `debug` + metrica; nunca DLQ | `ignored` |
+| Version mayor desconocida (`version` > 1) | 1 | DLQ al primer intento: el binder no la reintenta (`retryable-exceptions`) | `poison` |
+| JSON roto, envelope invalido o campo obligatorio ausente o mal formado de un tipo conocido (un importe numerico, un id que no es UUID) | 5 | reintentos con backoff y DLQ | `poison` |
+| El caso de uso falla, o el `block` vence | 5 | reintentos con backoff y DLQ | `failed` |
+
+Cuenta cada **intento**, no cada mensaje: uno que se reintenta cinco veces suma cinco. `notification.messages.dead.lettered`
+cuenta los mensajes enviados a la DLQ (uno por mensaje). Los cinco contadores existen a cero desde el arranque.
+
+`UnsupportedVersionException` es una clase aparte de `PoisonMessageException` a proposito: la primera no se reintenta, la
+segunda si, y el clasificador de reintentos del binder decide por la clase.
+
+**Lector tolerante.** Ignora los campos desconocidos del envelope y de `data` (no los lee), y solo guarda en la base de
+datos lo que el contrato nombra: el `payload` se construye con el record tipado de cada evento, asi que un campo extra no
+llega a persistirse ni a salir por la API. Falla si falta uno obligatorio. Un importe que llega como numero y no como
+cadena se rechaza (CLAUDE.md: el dinero viaja como cadena).
+
+**La DLQ conserva el original.** El mensaje se republica con el cuerpo intacto y con las cabeceras `x-original-exchange` y
+`x-original-routingKey`, que dicen por que clave llego. La cola principal queda vacia y el siguiente mensaje valido se
+procesa (cubierto en cada caso del `BookingEventsResilienceIT`).
+
+## Datos personales en la DLQ y en los logs
+
+Un evento lleva ids de usuario y reserva e importes. Dos consecuencias:
+
+- **El acceso a la DLQ se restringe igual que el de la cola principal.** La DLQ guarda el cuerpo original completo, asi
+  que quien pueda leerla ve lo mismo que quien lee `notification-booking-events`: mismos usuarios del broker, mismos
+  permisos, misma retencion. No es una cola "de depuracion" con menos control.
+- **La cabecera de excepcion de `republish-to-dlq` solo lleva nombres de campo.** El binder copia a `x-exception-message` y
+  `x-exception-stacktrace` el mensaje de la excepcion y su traza, y las excepciones de este servicio nombran el campo que
+  falla ("userId must be a UUID"), nunca su valor. Por eso el lector **no encadena la causa** del parser JSON: sus mensajes
+  citan el texto que no pudo leer, que es payload. Ni los logs ni esas cabeceras deben contener un valor del payload; un
+  test con un valor reconocible en un JSON roto, en un id invalido y en un importe lo comprueba sobre los logs de todo el
+  proceso y sobre las cabeceras de la DLQ. Si se anade una excepcion nueva, su mensaje debe seguir esa regla.
+
+El consumidor registra, al fallar, el resultado, el intento, la **clase** de la excepcion y si va a reintentarse o a la DLQ.
+
 ## Entrega en vivo de mejor esfuerzo
 
 El orden es: fila confirmada en la base de datos -> publicacion al difusor en memoria. La idempotencia es
@@ -81,5 +123,5 @@ cuando un mensaje con una version que no leemos llega por una clave que si esta 
   los tests de la parte reactiva.
 - Los tests no arrancan el binding con el contexto (`auto-startup=false` en el perfil `test`): un contexto en cache
   competiria por la cola. `BookingEventsConsumerIT` lo arranca y lo detiene.
-- Metricas del consumidor (consumidos, fallidos, DLQ, registrados, duplicados) y el manejo de mensajes venenosos y
-  desconocidos llegan en N6b.
+- Tiempos de produccion de los reintentos: 5 intentos, backoff 1 s x2 hasta 30 s. Los tests los acortan (200 ms hasta
+  800 ms) por propiedad en el perfil `test`; `BookingTopologyConfigTest` fija los de produccion.

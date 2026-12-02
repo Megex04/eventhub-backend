@@ -43,6 +43,9 @@ spring:
             back-off-initial-interval: 1000
             back-off-multiplier: 2.0
             back-off-max-interval: 30000
+            # A major version we do not read is not fixed by trying again: straight to the DLQ.
+            retryable-exceptions:
+              com.eventhub.notification.infrastructure.adapter.in.messaging.UnsupportedVersionException: false
       rabbit:
         bindings:
           bookingEvents-in-0:

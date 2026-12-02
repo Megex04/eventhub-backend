@@ -45,6 +45,11 @@ docs/mutations/notification/run.sh 01     # una
 | 32-slot-not-released-when-the-response-is-cancelled | el slot no se libera cuando el cliente cancela la respuesta (si el stream termina o falla, si lo libera) | 9 | StreamClosureIT, StreamLeakTest, StreamLimitsIT, StreamNotificationsServiceTest |
 | 33-stream-ignores-the-token-expiry | el stream no termina en el `exp` del token | 5 | StreamClosureIT, StreamClosuresTest, StreamLeakTest, StreamNotificationsServiceTest |
 | 34-mid-stream-error-reaches-the-client | un fallo a mitad de stream no se convierte en un final limpio: llega al manejador de errores por defecto, que lo registra con su mensaje y su pila | 1 | StreamClosureIT |
+| 35-unknown-type-throws | un tipo desconocido (o `BookingCreated`) lanza en vez de confirmarse con ack: se reintenta y acaba en la DLQ | 2 | BookingEventsConsumerTest, BookingEventsResilienceIT |
+| 36-unsupported-version-is-retried | se quita `retryable-exceptions`: la version mayor desconocida se reintenta 5 veces antes de la DLQ | 2 | BookingEventsResilienceIT, BookingTopologyConfigTest |
+| 37-payload-in-the-log | el rechazo de un mensaje venenoso escribe el cuerpo en el log | 4 | BookingEventsConsumerTest, BookingEventsResilienceIT |
+| 38-poison-swallowed-with-ack | el veneno se registra pero no se relanza: el binder lo confirma con ack y no llega a la DLQ | 10 | BookingEventsConsumerTest, BookingEventsResilienceIT |
+| 39-retries-without-limit | `max-attempts` sin limite practico en la configuracion de produccion (solo lo ve el test de configuracion: el perfil `test` fija sus propios intentos) | 1 | BookingTopologyConfigTest |
 
 Las mutaciones 11, 14, 15 y 16 las detecta, entre otros, el test de dos usuarios con datos mezclados
 (`should_keep_every_operation_inside_the_users_own_data_...`), que cubre contador, listado, marcar leida y
@@ -60,7 +65,9 @@ rodean: 05, 06 y 17). Para que no
 vuelva a pasar, `run.sh --check` comprueba sin compilar que todos los parches aplican y falla con ruido si alguno no:
 se ejecuta al cierre de cada hito. Las 26 y 27 viven en `libs/contract-testing`: `run.sh` cuenta tambien los tests de esa libreria.
 La 25 quita el maximo en los dos sitios (caso de uso y contrato): quitar solo uno no se veria, porque el otro lo sigue
-imponiendo (defensa en profundidad). Las 32-34 se midieron sobre N5c2 (cierre del stream).
+imponiendo (defensa en profundidad). Las 32-34 se midieron sobre N5c2 (cierre del stream). Las 35-39 se midieron sobre N6b (consumidor: veneno,
+version desconocida, tipo desconocido, logs y reintentos), cada una sobre su familia (`BookingEvent*Test`,
+`BookingTopologyConfigTest` y `BookingEventsResilienceIT`).
 
 ## Como se mide
 

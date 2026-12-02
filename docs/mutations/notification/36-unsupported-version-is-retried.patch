@@ -1,0 +1,14 @@
+diff --git a/services/notification-service/src/main/resources/application.yml b/services/notification-service/src/main/resources/application.yml
+index a67775e..4cae40f 100644
+--- a/services/notification-service/src/main/resources/application.yml
++++ b/services/notification-service/src/main/resources/application.yml
+@@ -43,9 +43,6 @@ spring:
+             back-off-initial-interval: 1000
+             back-off-multiplier: 2.0
+             back-off-max-interval: 30000
+-            # A major version we do not read is not fixed by trying again: straight to the DLQ.
+-            retryable-exceptions:
+-              com.eventhub.notification.infrastructure.adapter.in.messaging.UnsupportedVersionException: false
+       rabbit:
+         bindings:
+           bookingEvents-in-0:

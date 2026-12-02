@@ -27,8 +27,11 @@ final class BookingEventReader {
     String messageId = text(root, "messageId");
     String type = text(root, "type");
     int version = version(root);
-    if (version != SUPPORTED_VERSION) {
-      throw new PoisonMessageException("Unsupported version %d of %s".formatted(version, type));
+    if (version > SUPPORTED_VERSION) {
+      throw new UnsupportedVersionException(type, version);
+    }
+    if (version < SUPPORTED_VERSION) {
+      throw new PoisonMessageException("Required integer field malformed: version");
     }
     return new Command(messageId, type, data(root));
   }
@@ -41,7 +44,8 @@ final class BookingEventReader {
       }
       return root;
     } catch (JacksonException e) {
-      throw new PoisonMessageException("The body is not valid JSON", e);
+      // No cause: the parser quotes the text it choked on, and that is payload.
+      throw new PoisonMessageException("The body is not valid JSON");
     }
   }
 
