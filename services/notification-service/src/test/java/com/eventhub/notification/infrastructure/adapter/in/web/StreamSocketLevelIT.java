@@ -147,10 +147,14 @@ class StreamSocketLevelIT extends StreamIT {
     }
 
     await().atMost(Duration.ofSeconds(15)).until(() -> openStreams() == openBefore);
+    double counted = closedStreams() - closedBefore;
     log.info(
         "{} abandoned requests; {} reached the point of being counted as closed",
         ABANDONED_REQUESTS,
-        closedStreams() - closedBefore);
+        counted);
+    // Not an exact number (it depends on how far each request got), but never zero: if no request
+    // reached the stream code, the open gauge returning to its start would prove nothing.
+    assertThat(counted).as("closures counted for the abandoned requests").isGreaterThanOrEqualTo(1);
     List<SseClient> again = new ArrayList<>();
     try {
       for (int i = 0; i < MAX_STREAMS; i++) {
