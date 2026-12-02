@@ -1,6 +1,6 @@
 # 0011. Stream SSE: caducidad del token, reconexion y limite de una instancia
 
-- Estado: aceptada para la caducidad, la reconexion (N5c1) y el cierre del stream (N5c2); el camino de escalado esta **pendiente** (ver abajo)
+- Estado: aceptada. El limite de una instancia es una **limitacion documentada**; el camino de escalado queda descrito pero **no esta implementado ni decidido en detalle** (ver abajo)
 - Fecha: 2026-11-29
 - Alcance: `notification-service`
 
@@ -67,10 +67,56 @@ se abriria y se cerraria al instante, dejando al cliente en un bucle de reconexi
   aplicacion (como termina un stream), y la regla de arquitectura de los puertos solo admite interfaces, records y
   excepciones.
 
-## Camino de escalado: pendiente
+## Cliente: `EventSource` o `fetch`
 
-El difusor en vivo es en memoria (`Sinks.Many`) y los slots por usuario tambien: **una sola instancia**, como
-fija CLAUDE.md. El ADR 0009 remite a este ADR para el camino de escalado a varias instancias; **no esta decidido
-ni implementado** y no se inventa aqui. Cuando se aborde habra que resolver, como minimo, el reparto de las
-notificaciones a los streams de otras instancias, el limite de 5 streams por usuario entre instancias y que la
-garantia de orden del cursor (un solo escritor) siga valiendo. Queda anotado para la pasada final de N5 / N7.
+`EventSource` del navegador **no permite poner la cabecera `Authorization`**, y el servicio exige `Bearer` (JWT). No se
+acepta el token en la query: acabaria en logs de proxies y en el historial. Por eso el cliente debe leer el stream con
+`fetch` (cuerpo como flujo) o una libreria que lo haga, y **gestionar el mismo `Last-Event-ID` a mano**.
+
+Ventajas del `EventSource` nativo que se pierden y hay que reproducir en el cliente: la reconexion automatica y el
+envio automatico de `Last-Event-ID`. Ademas, `EventSource` deja de reconectar ante un 401, que es justo lo que ocurre
+con un token caducado. Con `fetch` el cliente renueva el token, reconecta con backoff y jitter y manda el ultimo `id`.
+Un cliente que no sea un navegador (curl, un servicio) no tiene este problema.
+
+## Politica de `exp` y 401
+
+- Al abrir: `exp <= ahora` (o sin `exp`) -> 401 con `invalid_token`, aunque el validador por defecto aun lo aceptaria
+  en el resto de la API (tolerancia de 60 s).
+- Abierto: el stream termina exactamente en `exp` (motivo `token_expired`), sin tolerancia. No se envia un 401 a mitad
+  de un stream (HTTP ya respondio 200): el cierre es el aviso, y el 401 llega al **reconectar** con el token viejo.
+- Consecuencia para el cliente: cierre limpio sin error -> renovar el token -> reconectar con `Last-Event-ID`.
+
+## Limitacion: un token revocado no se detecta
+
+El JWT se valida **una sola vez, al abrir**, de forma local (firma, emisor, `exp`). Si el token o la sesion se revoca en
+el emisor despues, el stream **sigue abierto hasta el `exp` del token**. La ventana maxima es la vida restante del
+token; con tokens de vida corta (en Keycloak, 5 minutos por defecto) es acotada. No se hace introspeccion ni se escucha
+un back-channel logout: anadirlo costaria una llamada al emisor por stream o un canal de revocacion, y queda fuera del
+MVP. Si el riesgo no es aceptable para un despliegue, la salida es reducir la vida del token de acceso.
+
+## Instancia unica y camino de escalado
+
+**Hoy el servicio es de una sola instancia, por diseno (CLAUDE.md).** Dos piezas lo imponen:
+
+1. **Cursor con un escritor unico (ADR 0009).** `cursor` es `BIGINT GENERATED ALWAYS AS IDENTITY` y el consumidor tiene
+   `concurrency 1`; asi el orden del cursor coincide con el de commit y `Last-Event-ID` no pierde notificaciones. Con
+   varios escritores un cursor menor podria confirmarse despues de uno mayor ya entregado, y una reanudacion lo saltaria.
+2. **Difusor en memoria (`Sinks.Many`) y slots por usuario en memoria.** Una notificacion registrada en una instancia
+   solo llega a los streams abiertos **en esa misma instancia**, y el limite de 5 streams se cuenta por instancia.
+
+Con dos instancias, el mismo evento lo consumiria solo la que lo reciba de la cola: los streams de la otra no lo verian
+en vivo hasta reconectar (la BD sigue siendo la fuente de verdad, asi que no se pierde, solo se retrasa). No hay perdida
+de datos, pero si perdida de inmediatez y un limite de streams multiplicado.
+
+**Camino (no implementado, a decidir con su propio ADR cuando haga falta):**
+
+- *Reparto en vivo:* un canal de difusion entre instancias (por ejemplo una cola/exchange fanout con una cola por
+  instancia, o `LISTEN/NOTIFY` de PostgreSQL) que cada instancia use para alimentar su `Sinks.Many` local. Debe llegar
+  **despues del commit** y respetar el descarte por cursor ya existente.
+- *Limite por usuario:* mover el contador a un almacen compartido (Redis o una tabla con TTL/heartbeat) o relajarlo a un
+  limite por instancia documentado.
+- *Orden del cursor:* mantener un unico escritor (una sola instancia consume, por eleccion de lider o una cola
+  exclusiva) o cambiar la reanudacion a una marca que no dependa del orden de commit. Subir la concurrencia sin esto
+  rompe la garantia de no perder notificaciones.
+
+Hasta entonces, desplegar **una replica** y tratarlo como limitacion en el README del servicio (N7).
