@@ -50,6 +50,10 @@ docs/mutations/notification/run.sh 01     # una
 | 37-payload-in-the-log | el rechazo de un mensaje venenoso escribe el cuerpo en el log | 4 | BookingEventsConsumerTest, BookingEventsResilienceIT |
 | 38-poison-swallowed-with-ack | el veneno se registra pero no se relanza: el binder lo confirma con ack y no llega a la DLQ | 10 | BookingEventsConsumerTest, BookingEventsResilienceIT |
 | 39-retries-without-limit | `max-attempts` sin limite practico en la configuracion de produccion (solo lo ve el test de configuracion: el perfil `test` fija sus propios intentos) | 1 | BookingTopologyConfigTest |
+| 40-ack-before-commit | el consumidor se suscribe sin `block`: confirma el mensaje antes de que la fila este confirmada | 10 | BookingEventsConsumerTest, BookingEventsEndToEndIT |
+| 41-concurrency-two | `concurrency: 2` en el binding: dos escritores, el orden del cursor deja de ser el del commit | 3 | BookingEventsEndToEndIT, BookingTopologyConfigTest |
+| 42-user-misrouted | el `userId` de la notificacion sale de otro campo del evento (`bookingId`) | 13 | BookingEventMappingTest |
+| 43-broadcast-before-commit | se publica al stream antes de que exista la fila, con un cursor que aun no tiene | 5 | BookingEventsEndToEndIT |
 
 Las mutaciones 11, 14, 15 y 16 las detecta, entre otros, el test de dos usuarios con datos mezclados
 (`should_keep_every_operation_inside_the_users_own_data_...`), que cubre contador, listado, marcar leida y
@@ -93,4 +97,5 @@ Recuentos medidos de las 35-39 (tests que fallan; quien los ve):
   aplicado, avisa y no toca nada. Un respaldo con `git checkout` ya costo trabajo sin commitear una vez.
 - **Antes de cerrar un hito:** `run.sh --check`.
 
-Las 09-11 y las 18-25 y 28-34 necesitan Docker (Testcontainers). Las del consumidor (publicar antes del commit) llegan con N6.
+Las 09-11 y las 18-25 y 28-34 necesitan Docker (Testcontainers). Las 40-43 (extremo a extremo con RabbitMQ real) se midieron sobre N6c, una a una y sin otras tareas en paralelo.
+En la 43 el cursor falso es alto a proposito: con cursor 0 el stream lo descarta (`cursor <= ultimo enviado`) y la mutacion no se notaba. La 41 la ven dos clases: el IT mide el efecto (dos llamadas a la vez) y el test de configuracion fija el valor.
