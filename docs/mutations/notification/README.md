@@ -69,6 +69,16 @@ imponiendo (defensa en profundidad). Las 32-34 se midieron sobre N5c2 (cierre de
 version desconocida, tipo desconocido, logs y reintentos), cada una sobre su familia (`BookingEvent*Test`,
 `BookingTopologyConfigTest` y `BookingEventsResilienceIT`).
 
+Recuentos medidos de las 35-39 (tests que fallan; quien los ve):
+
+- 35 `unknown-type-throws`: 2 (`BookingEventsConsumerTest`, `BookingEventsResilienceIT`).
+- 36 `unsupported-version-is-retried`: 2 (`BookingEventsResilienceIT`, `BookingTopologyConfigTest`).
+- 37 `payload-in-the-log`: 4 (`BookingEventsConsumerTest`, `BookingEventsResilienceIT`).
+- 38 `poison-swallowed-with-ack`: 10 (`BookingEventsConsumerTest`, `BookingEventsResilienceIT`).
+- 39 `retries-without-limit`: 1, y **solo la detecta `BookingTopologyConfigTest`**: el perfil `test` fija sus propios
+  intentos (5, con esperas cortas), asi que ningun test de integracion ve el valor de produccion. Si ese test se
+  borrara, esta mutacion sobreviviria.
+
 ## Como se mide
 
 - **Familia de tests.** Cada mutacion de stream (05, 06, 17, 28-34) solo ejecuta la familia que puede verla, la de

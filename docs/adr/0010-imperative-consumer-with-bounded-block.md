@@ -100,6 +100,33 @@ Recomendacion al cliente: **reconciliar al renovar el token** (reconectar siempr
 consultar el contador de no leidos (`GET /api/v1/notifications/unread-count`) cuando la interfaz lo necesite. Un
 contador que no cuadra con lo recibido indica una notificacion pendiente de reanudar.
 
+## Arranque con el broker degradado: fallar rapido
+
+La cola y su DLQ se declaran al arrancar el binding. **El servicio debe fallar rapido, no esperar, si el broker esta
+degradado** (alarma de memoria o de disco, red que no responde, broker pausado): un arranque que se queda minutos en una
+llamada al broker deja al orquestador sin senal y a una persona sin diagnostico.
+
+- **Los plazos estan acotados en la configuracion, no en el codigo.** En Spring Boot 4.2.0 existe
+  `spring.rabbitmq.channel-rpc-timeout` y su valor **por defecto es de 10 minutos**; `spring.rabbitmq.connection-timeout`
+  no tiene valor por defecto. `application.yml` fija los dos a 5 s. Comprobado: con el broker pausado despues de abrir una
+  conexion, el arranque del binding vuelve a los 5006 ms, es decir, los 5 s llegan a la conexion que usa el binder.
+- **Limitacion observada:** esa espera acotada **termina sin lanzar una excepcion**; el binder registra el fallo de la
+  declaracion y sigue. Un servicio que arranca con el broker degradado puede quedar levantado sin consumidor hasta que
+  `RabbitAdmin` redeclare la cola al reconectar. Declararlo "listo" en ese estado no es fallar rapido. Pendiente
+  (no implementado): que la comprobacion de readiness incluya que la cola existe (declaracion pasiva) y que el arranque
+  falle si no se puede confirmar en el plazo.
+- **En los tests**, una creacion de contexto que no termina no la cubre `@Timeout` ni el limite de ciclo de vida de
+  JUnit. `StartupWatchdogExtension` da a cada clase 120 s desde `beforeAll` hasta el primer `beforeEach` (el tramo donde
+  se crea el contexto) y, si vence, **recoge la evidencia en caliente** en `target/stall-evidence/<instante>/`: todos los
+  hilos con su pila (el principal primero), la lista y el estado de los contenedores, los logs, las alarmas, la memoria y
+  las conexiones de RabbitMQ, `docker system df` y el espacio libre en disco. Despues interrumpe el hilo y, si no
+  reacciona en 20 s, termina la JVM: el build falla en un par de minutos, no en los 10 del limite del fork. Ademas,
+  `junit.jupiter.execution.timeout.lifecycle.method.default = 2m` acota `@BeforeAll` y `@BeforeEach`.
+- **Causa del paron observado (dos veces: 439 s y 507 s, siempre tras abrir la conexion y antes de declarar la cola):
+  no determinada.** La hipotesis del RPC por defecto (10 min) queda descartada para este servicio, porque los 5 s si
+  se aplican. Siguen abiertas la alarma de memoria o de disco del broker y la resolucion de nombres en Docker sobre
+  Windows; la evidencia de la proxima vez decidira entre ellas.
+
 ## Cuando booking emita `v2`
 
 Un cambio incompatible crea `v2` con **otra routing key** (CLAUDE.md). La cola solo esta enlazada a las claves `v1`,
