@@ -31,6 +31,14 @@ public final class SinkNotificationBroadcaster implements NotificationBroadcaste
         .doFinally(signal -> subscribers.decrementAndGet());
   }
 
+  /**
+   * Ends every live source: the streams that read from it finish, and what is published afterwards
+   * (a message that was in flight while the service shut down) is stored and goes nowhere.
+   */
+  public synchronized void close() {
+    sink.tryEmitComplete();
+  }
+
   /** Streams subscribed right now: 0 once every stream is closed (a leak shows up here). */
   public int subscribers() {
     return subscribers.get();

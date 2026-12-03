@@ -3,49 +3,18 @@ package com.eventhub.notification.infrastructure.adapter.in.messaging;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.eventhub.notification.application.port.out.IdGenerator;
-import com.eventhub.notification.application.port.out.LiveDeliveryFailures;
-import com.eventhub.notification.application.port.out.NotificationBroadcaster;
-import com.eventhub.notification.application.port.out.NotificationRepository;
-import com.eventhub.notification.application.service.RecordNotificationService;
-import com.eventhub.notification.domain.Notification;
 import com.eventhub.notification.support.BookingEvents;
 import com.eventhub.notification.support.BookingEvents.Event;
 import com.eventhub.notification.support.LogCapture;
-import com.eventhub.notification.support.ScriptedRecordNotification;
-import com.eventhub.notification.support.WebTest;
-import com.eventhub.testsupport.SharedRabbit;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
-import java.time.Clock;
-import java.time.Duration;
-import java.util.List;
-import java.util.Properties;
 import java.util.UUID;
 import java.util.stream.Stream;
-import org.junit.jupiter.api.AfterEach;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
-import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
-import org.springframework.amqp.core.MessageBuilder;
-import org.springframework.amqp.core.MessageProperties;
-import org.springframework.amqp.rabbit.core.RabbitAdmin;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.cloud.stream.binding.BindingsLifecycleController;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Import;
-import org.springframework.context.annotation.Primary;
-import org.springframework.r2dbc.core.DatabaseClient;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 /**
  * What the consumer does when a message is not the happy path, on a real RabbitMQ and PostgreSQL:
@@ -54,70 +23,11 @@ import org.springframework.test.context.DynamicPropertySource;
  * the dead-letter queue and in what shape, what is acknowledged without a trace, and what is never
  * written to the log or to the headers of the dead letter.
  */
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "eventhub.notification.messaging.block-timeout=300ms")
-@WebTest
-@Import(BookingEventsResilienceIT.Scripted.class)
 @Timeout(180)
-class BookingEventsResilienceIT {
+class BookingEventsResilienceIT extends BrokerIT {
 
-  private static final String BINDING = "bookingEvents-in-0";
-  private static final String EXCHANGE = "eventhub.events";
-  private static final String QUEUE = "notification-booking-events";
-  private static final String DLQ = "notification-booking-events.dlq";
-  private static final Duration PATIENCE = Duration.ofSeconds(30);
   private static final int ATTEMPTS = 5;
   private static final String SECRET = "SECRET-PAYLOAD-VALUE-4711";
-
-  /** The real use case with a script on top (see {@link ScriptedRecordNotification}). */
-  @TestConfiguration(proxyBeanMethods = false)
-  static class Scripted {
-
-    @Bean
-    @Primary
-    ScriptedRecordNotification scriptedRecordNotification(
-        NotificationRepository repository,
-        NotificationBroadcaster broadcaster,
-        IdGenerator ids,
-        Clock clock,
-        LiveDeliveryFailures failures) {
-      return new ScriptedRecordNotification(
-          new RecordNotificationService(repository, broadcaster, ids, clock, failures));
-    }
-  }
-
-  @DynamicPropertySource
-  static void broker(DynamicPropertyRegistry registry) {
-    registry.add("spring.rabbitmq.host", SharedRabbit::host);
-    registry.add("spring.rabbitmq.port", SharedRabbit::amqpPort);
-    registry.add("spring.rabbitmq.username", SharedRabbit::adminUsername);
-    registry.add("spring.rabbitmq.password", SharedRabbit::adminPassword);
-  }
-
-  @Autowired private RabbitTemplate rabbit;
-  @Autowired private AmqpAdmin admin;
-  @Autowired private BindingsLifecycleController bindings;
-  @Autowired private NotificationRepository repository;
-  @Autowired private DatabaseClient database;
-  @Autowired private MeterRegistry registry;
-  @Autowired private ScriptedRecordNotification scripted;
-
-  private double[] before;
-
-  @BeforeEach
-  void startTheConsumer() {
-    bindings.start(BINDING);
-    admin.purgeQueue(QUEUE);
-    admin.purgeQueue(DLQ);
-    scripted.reset();
-    before = counts();
-  }
-
-  @AfterEach
-  void stopTheConsumer() {
-    bindings.stop(BINDING);
-  }
 
   // ---- version it does not read: straight to the dead-letter queue ----
 
@@ -307,64 +217,6 @@ class BookingEventsResilienceIT {
 
   // ---- helpers ----
 
-  private enum Outcome {
-    RECORDED,
-    DUPLICATE,
-    IGNORED,
-    POISON,
-    FAILED
-  }
-
-  /** The five outcomes and the dead letters, in that order. */
-  private double[] counts() {
-    double[] counts = new double[Outcome.values().length + 1];
-    for (Outcome outcome : Outcome.values()) {
-      counts[outcome.ordinal()] =
-          registry
-              .get("notification.messages.consumed")
-              .tag("outcome", outcome.name().toLowerCase())
-              .counter()
-              .count();
-    }
-    counts[Outcome.values().length] =
-        registry.get("notification.messages.dead.lettered").counter().count();
-    return counts;
-  }
-
-  private double delta(Outcome outcome) {
-    return counts()[outcome.ordinal()] - before[outcome.ordinal()];
-  }
-
-  private double deltaDead() {
-    return counts()[Outcome.values().length] - before[Outcome.values().length];
-  }
-
-  private void send(String routingKey, byte[] body) {
-    rabbit.send(
-        EXCHANGE,
-        routingKey,
-        MessageBuilder.withBody(body).setContentType(MessageProperties.CONTENT_TYPE_JSON).build());
-  }
-
-  private Message receiveDead() {
-    Message dead = rabbit.receive(DLQ, PATIENCE.toMillis());
-    assertThat(dead).as("a message in " + DLQ).isNotNull();
-    return dead;
-  }
-
-  /**
-   * The retries are over when nothing else moves: no second dead letter and no further attempt.
-   * Longer than the longest wait between attempts (800 ms) in the test profile.
-   */
-  private void assertNothingMoreHappens() {
-    double[] settled = counts();
-    await()
-        .during(Duration.ofMillis(1500))
-        .atMost(PATIENCE)
-        .until(() -> java.util.Arrays.equals(counts(), settled));
-    assertThat(rabbit.receive(DLQ, 1)).as("a second dead letter").isNull();
-  }
-
   private void assertTheNextValidMessageIsRecorded() {
     UUID user = UUID.randomUUID();
     Event next = BookingEvents.expired(UUID.randomUUID(), user);
@@ -372,26 +224,5 @@ class BookingEventsResilienceIT {
     send(next.routingKey(), next.body());
 
     await().atMost(PATIENCE).untilAsserted(() -> assertThat(notificationsOf(user)).hasSize(1));
-  }
-
-  private List<Notification> notificationsOf(UUID user) {
-    return repository.findAfter(user, 0, 10).collectList().block(Duration.ofSeconds(5));
-  }
-
-  private List<String> storedPayloads(UUID user) {
-    return database
-        .sql("SELECT payload::text FROM notification WHERE user_id = :user")
-        .bind("user", user)
-        .map(row -> row.get(0, String.class))
-        .all()
-        .collectList()
-        .block(Duration.ofSeconds(5));
-  }
-
-  private int queued() {
-    Properties properties = admin.getQueueProperties(QUEUE);
-    return properties == null
-        ? -1
-        : ((Number) properties.get(RabbitAdmin.QUEUE_MESSAGE_COUNT)).intValue();
   }
 }

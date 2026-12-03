@@ -1,6 +1,9 @@
 spring:
   application:
     name: notification-service
+  lifecycle:
+    # Bounds each phase of a graceful shutdown: a stuck request cannot hold the process for ever.
+    timeout-per-shutdown-phase: 20s
   # Runtime access is reactive (R2DBC). The connection settings come from the environment; the
   # password has no default on purpose.
   r2dbc:
@@ -70,6 +73,8 @@ spring:
 
 server:
   port: 8084
+  # In-flight requests finish; the event streams are closed first (StreamsShutdown), or they would hold it.
+  shutdown: graceful
   compression:
     # An event stream must never be compressed: a compressor buffers, and a client would see nothing.
     enabled: false

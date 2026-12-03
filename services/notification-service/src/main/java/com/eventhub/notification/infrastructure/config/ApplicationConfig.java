@@ -25,6 +25,7 @@ import com.eventhub.notification.infrastructure.adapter.out.live.InMemoryStreamS
 import com.eventhub.notification.infrastructure.adapter.out.live.MicrometerLiveDeliveryFailures;
 import com.eventhub.notification.infrastructure.adapter.out.live.MicrometerStreamClosures;
 import com.eventhub.notification.infrastructure.adapter.out.live.SinkNotificationBroadcaster;
+import com.eventhub.notification.infrastructure.adapter.out.live.StreamsShutdown;
 import com.eventhub.notification.infrastructure.adapter.out.persistence.R2dbcNotificationRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
@@ -83,8 +84,14 @@ class ApplicationConfig {
 
   /** In memory, of this instance only: the scaling path is in ADR 0009. */
   @Bean
-  NotificationBroadcaster notificationBroadcaster() {
+  SinkNotificationBroadcaster notificationBroadcaster() {
     return new SinkNotificationBroadcaster();
+  }
+
+  /** Ends the open streams at shutdown, before the web server waits for them. */
+  @Bean
+  StreamsShutdown streamsShutdown(SinkNotificationBroadcaster broadcaster) {
+    return new StreamsShutdown(broadcaster);
   }
 
   /** The concrete type, because the metric of open streams reads its total. */

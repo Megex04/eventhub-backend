@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/domain/BookingEventMapping.java b/services/notification-service/src/main/java/com/eventhub/notification/domain/BookingEventMapping.java
+index c52d637..2b904f2 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/domain/BookingEventMapping.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/domain/BookingEventMapping.java
+@@ -63,7 +63,7 @@ public final class BookingEventMapping {
+       Map<String, ?> data,
+       Function<EventFields, NotificationPayload> payload) {
+     EventFields fields = new EventFields(Validation.required("data", data));
+-    UUID userId = fields.uuid("userId");
++    UUID userId = fields.uuid("bookingId");
+     return new Outcome.Mapped(
+         NewNotification.of(id, userId, messageId, payload.apply(fields), now));
+   }
