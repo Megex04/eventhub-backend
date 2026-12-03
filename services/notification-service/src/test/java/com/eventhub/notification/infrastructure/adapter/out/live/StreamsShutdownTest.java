@@ -41,19 +41,39 @@ class StreamsShutdownTest {
   }
 
   @Test
-  void should_stop_before_the_web_server_starts_its_graceful_shutdown() {
+  void
+      should_stop_before_the_web_server_starts_its_graceful_shutdown_when_the_phases_are_compared() {
     // A higher phase stops earlier; the graceful shutdown of the server is at DEFAULT_PHASE - 1024.
     assertThat(lifecycle.getPhase()).isGreaterThan(SmartLifecycle.DEFAULT_PHASE - 1024);
   }
 
   private static Notification aNotification() {
+    return aNotification(UUID.randomUUID());
+  }
+
+  private static Notification aNotification(UUID user) {
     Instant at = Instant.parse("2026-12-01T10:00:00Z");
     return NewNotification.of(
             UUID.randomUUID(),
-            UUID.randomUUID(),
+            user,
             "message",
             new NotificationPayload.BookingExpired(UUID.randomUUID(), UUID.randomUUID(), at),
             at)
         .persistedWith(1);
+  }
+
+  @Test
+  void should_deliver_again_when_the_lifecycle_starts_after_it_stopped() {
+    UUID user = UUID.randomUUID();
+    lifecycle.start();
+    lifecycle.stop();
+    lifecycle.start();
+    var received = new java.util.ArrayList<Notification>();
+    var subscription = broadcaster.subscribe(user).subscribe(received::add);
+
+    broadcaster.publish(aNotification(user)).block(Duration.ofSeconds(5));
+
+    assertThat(received).hasSize(1);
+    subscription.dispose();
   }
 }

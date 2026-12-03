@@ -15,7 +15,7 @@ import reactor.core.publisher.Sinks;
  */
 public final class SinkNotificationBroadcaster implements NotificationBroadcaster {
 
-  private final Sinks.Many<Notification> sink = Sinks.many().multicast().directBestEffort();
+  private volatile Sinks.Many<Notification> sink = newSink();
   private final AtomicInteger subscribers = new AtomicInteger();
 
   @Override
@@ -25,7 +25,7 @@ public final class SinkNotificationBroadcaster implements NotificationBroadcaste
 
   @Override
   public Flux<Notification> subscribe(UUID userId) {
-    return sink.asFlux()
+    return Flux.defer(() -> sink.asFlux())
         .filter(notification -> notification.userId().equals(userId))
         .doOnSubscribe(subscription -> subscribers.incrementAndGet())
         .doFinally(signal -> subscribers.decrementAndGet());
@@ -37,6 +37,18 @@ public final class SinkNotificationBroadcaster implements NotificationBroadcaste
    */
   public synchronized void close() {
     sink.tryEmitComplete();
+  }
+
+  /**
+   * Starts a new live source after {@link #close()}: a service that is stopped and started again (a
+   * paused context, a restart) must deliver again. Streams that were open stay closed.
+   */
+  public synchronized void reopen() {
+    sink = newSink();
+  }
+
+  private static Sinks.Many<Notification> newSink() {
+    return Sinks.many().multicast().directBestEffort();
   }
 
   /** Streams subscribed right now: 0 once every stream is closed (a leak shows up here). */

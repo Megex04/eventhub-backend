@@ -26,6 +26,7 @@ public final class StreamsShutdown implements SmartLifecycle {
 
   @Override
   public void start() {
+    broadcaster.reopen();
     running = true;
   }
 

@@ -4,7 +4,7 @@ diff --git a/services/notification-service/src/main/java/com/eventhub/notificati
 @@ -26,7 +26,7 @@
    @Override
    public Flux<Notification> subscribe(UUID userId) {
-     return sink.asFlux()
+     return Flux.defer(() -> sink.asFlux())
 -        .filter(notification -> notification.userId().equals(userId))
 +        // MUTATION: every user receives what is published for anybody
          .doOnSubscribe(subscription -> subscribers.incrementAndGet())
