@@ -20,6 +20,7 @@ import com.eventhub.notification.application.service.MarkNotificationReadService
 import com.eventhub.notification.application.service.RecordNotificationService;
 import com.eventhub.notification.application.service.StreamNotificationsService;
 import com.eventhub.notification.application.service.StreamPolicy;
+import com.eventhub.notification.infrastructure.adapter.in.messaging.ConsumerShutdown;
 import com.eventhub.notification.infrastructure.adapter.out.id.UuidV4IdGenerator;
 import com.eventhub.notification.infrastructure.adapter.out.live.InMemoryStreamSlots;
 import com.eventhub.notification.infrastructure.adapter.out.live.MicrometerLiveDeliveryFailures;
@@ -30,6 +31,7 @@ import com.eventhub.notification.infrastructure.adapter.out.persistence.R2dbcNot
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.cloud.stream.binding.BindingsLifecycleController;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.r2dbc.core.DatabaseClient;
@@ -86,6 +88,12 @@ class ApplicationConfig {
   @Bean
   SinkNotificationBroadcaster notificationBroadcaster() {
     return new SinkNotificationBroadcaster();
+  }
+
+  /** Stops the consumer before the streams close and the web server waits: see the class. */
+  @Bean
+  ConsumerShutdown consumerShutdown(BindingsLifecycleController bindings) {
+    return new ConsumerShutdown(bindings, "bookingEvents-in-0");
   }
 
   /** Ends the open streams at shutdown, before the web server waits for them. */

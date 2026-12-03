@@ -120,3 +120,24 @@ de datos, pero si perdida de inmediatez y un limite de streams multiplicado.
   rompe la garantia de no perder notificaciones.
 
 Hasta entonces, desplegar **una replica** y tratarlo como limitacion en el README del servicio (N7).
+
+## Orden de apagado
+
+Al recibir SIGTERM el servicio para en este orden (una fase mayor para antes):
+
+1. **Consumidor** (`ConsumerShutdown`, fase `DEFAULT_PHASE - 256`): deja de tomar mensajes y el que esta en vuelo termina
+   y se publica a los streams, que aun estan abiertos.
+2. **Streams** (`StreamsShutdown`, `DEFAULT_PHASE - 512`): completa las fuentes en vivo y cada stream termina limpio.
+3. **Servidor web** (apagado ordenado, `DEFAULT_PHASE - 1024`, con `server.shutdown: graceful`): espera las peticiones en
+   curso. Como los streams ya cerraron, no espera el plazo (`spring.lifecycle.timeout-per-shutdown-phase`, 20 s).
+4. **Pool de la base de datos**: no es un ciclo de vida, se destruye al cerrar el contexto, despues de todos los anteriores.
+
+Por que `ConsumerShutdown` y no dejarlo a su suerte: el binding de entrada para en la fase `DEFAULT_PHASE - 3000`, por debajo
+del servidor web; sin ayuda pararia el ultimo, y un mensaje en vuelo terminaria con los streams ya cerrados (guardado, sin
+entrega en vivo; el cliente lo recupera con `Last-Event-ID`). `ShutdownOrderIT` fija el orden leyendo las fases de los beans
+reales del contexto, y el humo de N7a lo comprueba con un SIGTERM real y un stream abierto.
+
+Una pausa y reanudacion del contexto (la cache de contextos de los tests la hace) para y vuelve a arrancar estos ciclos de
+vida: `StreamsShutdown.start()` abre una fuente en vivo nueva. `ConsumerShutdown.start()` no arranca el binding: lo
+arranca su propio ciclo de vida.
+
