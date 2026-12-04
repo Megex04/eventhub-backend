@@ -172,6 +172,8 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
               .doOnNext(notification -> lastSent.accumulateAndGet(notification.cursor(), Math::max))
               .map(StreamEvent.NotificationEvent::new);
       Sinks.Empty<Void> ended = Sinks.empty();
+      // Only a completion, never a failure: a failure must reach the client as the error it is.
+      Sinks.Empty<Void> completed = Sinks.empty();
       Flux<StreamEvent> heartbeats =
           Flux.interval(policy.heartbeatInterval())
               .map(tick -> (StreamEvent) new StreamEvent.Heartbeat())
@@ -183,9 +185,19 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
       // so the capacity means what it says (the default of 32 would hide most of an overflow).
       return Flux.<StreamEvent>merge(
               1,
-              notifications.cast(StreamEvent.class).doOnTerminate(ended::tryEmitEmpty),
+              notifications
+                  .cast(StreamEvent.class)
+                  // The live source completes only when the service stops (its fan-out is closed).
+                  .doOnComplete(() -> {
+                    reason.compareAndSet(null, StreamCloseReason.SHUTDOWN);
+                    completed.tryEmitEmpty();
+                  })
+                  .doOnTerminate(ended::tryEmitEmpty),
               heartbeats,
               live.overflow())
+          // On the composed flow, not on one source: whichever source does not complete (the
+          // overflow signal never does unless the buffer fills) must not keep the stream open.
+          .takeUntilOther(completed.asMono())
           .takeUntilOther(
               Mono.delay(untilTokenExpires())
                   .doOnNext(tick -> reason.compareAndSet(null, StreamCloseReason.TOKEN_EXPIRED)))

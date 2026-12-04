@@ -14,5 +14,7 @@ public enum StreamCloseReason {
   /** Anything else that ended it: a failed read, an unexpected signal. */
   ERROR,
   /** Nobody subscribed to the events within the limit, so the slot was given back. */
-  SUBSCRIBE_TIMEOUT
+  SUBSCRIBE_TIMEOUT,
+  /** The service is stopping: its live source was closed, which is not the client's doing. */
+  SHUTDOWN
 }

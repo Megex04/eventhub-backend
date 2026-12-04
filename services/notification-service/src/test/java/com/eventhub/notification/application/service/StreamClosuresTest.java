@@ -52,6 +52,25 @@ class StreamClosuresTest {
   }
 
   @Test
+  void should_report_a_shutdown_and_not_a_disconnect_or_an_error_when_the_live_source_closes() {
+    TestSubscriber<StreamEvent> client = TestSubscriber.create();
+    env.streams()
+        .open(new Command(ALICE, OptionalLong.empty(), FAR))
+        .block()
+        .events()
+        .subscribe(client);
+
+    env.broadcaster.close();
+
+    assertThat(env.closures.all())
+        .singleElement()
+        .satisfies(closure -> {
+          assertThat(closure.reason()).isEqualTo(StreamCloseReason.SHUTDOWN);
+          assertThat(closure.failure()).isEmpty();
+        });
+  }
+
+  @Test
   void should_report_the_token_expiry_when_the_stream_ends_because_the_token_expires() {
     Instant expiresAt = NOW.plusSeconds(30);
 

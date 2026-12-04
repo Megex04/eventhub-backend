@@ -49,7 +49,12 @@ class MicrometerStreamClosuresTest {
 
     assertThat(labels)
         .containsExactlyInAnyOrder(
-            "client_disconnect", "token_expired", "overflow", "error", "subscribe_timeout");
+            "client_disconnect",
+            "token_expired",
+            "overflow",
+            "error",
+            "subscribe_timeout",
+            "shutdown");
   }
 
   @Test
