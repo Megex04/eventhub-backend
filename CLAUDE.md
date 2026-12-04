@@ -57,9 +57,14 @@ eventhub/
     catalog-service/           # Spring MVC + JPA
     booking-service/           # Spring MVC + JPA + outbox
     notification-service/      # WebFlux + R2DBC + SSE
+  libs/
+    contract-testing/          # (test) esquemas de contracts/ y conformidad OpenAPI
+    test-support/              # (test) contenedores compartidos, TestTokens, reglas ArchUnit comunes
   docs/
     prompts/                   # prompts por hito para Claude Code
-    adr/                       # decisiones de arquitectura (formato MADR corto)
+    adr/                       # decisiones de arquitectura (formato MADR corto); indice en adr/README.md
+    smoke/                     # humo de extremo a extremo (Compose + los tres servicios) y su transcripcion
+    mutations/                 # mutaciones por servicio (booking en la raiz, notification en notification/)
 ```
 
 ## Arquitectura hexagonal (por servicio)
@@ -180,7 +185,10 @@ infrastructure/
 docker compose up -d                 # postgres, rabbitmq, keycloak
 ./mvnw -q verify                     # compila, tests unitarios + integracion, ArchUnit
 ./mvnw -pl services/catalog-service -am verify
-./mvnw -pl services/catalog-service spring-boot:run -Dspring-boot.run.profiles=local
+# En un clon limpio `spring-boot:run -pl ...` falla (las libs de test no estan en el reactor ni en ~/.m2): construye el jar y arrancalo
+./mvnw -B -pl services/notification-service -am -DskipTests package
+java -jar services/notification-service/target/notification-service-0.1.0-SNAPSHOT.jar --spring.profiles.active=local
+docs/smoke/smoke.sh                  # humo de extremo a extremo (un solo a la vez; el paso SIGTERM necesita WSL/Linux)
 ```
 
 ## Fuera de alcance (MVP)
@@ -282,7 +290,7 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 - Reintentos **en proceso** con backoff (mismos criterios que booking: total modesto y configurable); al agotarse -> DLQ, sin bloquear los siguientes. JSON roto, envelope invalido o campo obligatorio
   ausente de un tipo conocido -> reintentos y DLQ. Version mayor desconocida del envelope -> DLQ en el primer intento (reintentar no la arregla).
   Tipo desconocido o `BookingCreated` (no notifica) -> **ack** + log debug + metrica, nunca DLQ. **Lector tolerante:** ignora campos desconocidos, falla si falta uno obligatorio.
-- **Adaptador consumidor imperativo** (decision a documentar en ADR): corre en el hilo del listener AMQP, que no es un hilo del event loop, y suscribe al caso de uso reactivo con
+- **Adaptador consumidor imperativo** (ADR 0010): corre en el hilo del listener AMQP, que no es un hilo del event loop, y suscribe al caso de uso reactivo con
   `block(timeout)`. Es **el unico lugar** donde se permite `block()`. Asi se conservan las semanticas ya probadas de reintento y DLQ de booking.
   Si en la planificacion propones el binder reactivo, justifica que preserva orden, reintentos y DLQ.
 - La publicacion al stream en vivo ocurre **despues** de que la fila este confirmada en la BD, nunca antes.
@@ -291,7 +299,7 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 ### Cursor y orden (por que `concurrency 1`)
 - `cursor` es una columna `BIGINT GENERATED ALWAYS AS IDENTITY`. Con **un solo escritor** (consumidor con concurrency 1), el orden de `cursor` coincide con el orden de commit,
   y por tanto reanudar con `Last-Event-ID` no pierde notificaciones. **Subir la concurrencia rompe esa garantia** (un cursor menor podria confirmarse despues de uno mayor ya entregado):
-  no cambiarlo sin un ADR que lo resuelva.
+  no cambiarlo sin un ADR que lo resuelva (ADR 0009).
 
 ### SSE
 - `GET /api/v1/notifications/stream` (`text/event-stream`), implementado a mano (no generado). Cabeceras: `Cache-Control: no-cache`, `X-Accel-Buffering: no`.
@@ -302,7 +310,11 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 - **Contrapresion:** buffer acotado por suscriptor; si se desborda, **se cierra el stream** y el cliente reconecta con `Last-Event-ID` (la BD es la fuente de verdad). Nada de descartar en silencio.
 - El stream **se cierra cuando expira el token** (`exp` del JWT); el cliente reautentica y reconecta.
 - Maximo 5 streams simultaneos por usuario (configurable); el sexto -> 429 `too-many-streams`. Los contadores se liberan al cerrarse el stream, sea cual sea la causa (test de fuga).
-- Difusion en memoria (`Sinks.Many`) de una **sola instancia**: documentado como limitacion y camino de escalado (ADR), sin implementarlo.
+- Difusion en memoria (`Sinks.Many`) de una **sola instancia**: documentado como limitacion y camino de escalado (ADR 0011), sin implementarlo.
+- **Apagado ordenado** (fijado por `ShutdownOrderIT`, ADR 0011): primero el consumidor de mensajeria, despues los streams abiertos (`StreamsShutdown`), despues el servidor web y por ultimo el pool de BD.
+  Los streams se cierran **antes** que el servidor web o este esperaria su plazo completo (`timeout-per-shutdown-phase`). El cierre por apagado es el motivo `shutdown`: no cuenta como `client_disconnect` ni como error.
+  Un `takeUntilOther` va siempre sobre el flujo **ya compuesto** del stream: una fuente que no completa (la senal de desborde) no debe retenerlo.
+- **Arranque con el broker degradado:** timeouts de conexion y de RPC de canal acotados (5 s) para fallar rapido; el vigilante de arranque de los tests deja evidencia si el contexto no se crea (ADR 0010).
 
 ### API REST y seguridad
 - Contract-first para los endpoints REST desde `contracts/openapi/notification-api.yaml` (interfaces reactivas generadas, `interfaceOnly`). El endpoint SSE queda fuera de la generacion.
@@ -312,4 +324,4 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 
 ### Soporte de test compartido
 - Con este tercer servicio se **extrae** a `libs/test-support` (scope test) lo que catalog y booking duplican: contenedores compartidos de PostgreSQL y RabbitMQ, `TestTokens` y las reglas
-  de ArchUnit comunes. Catalog y booking deben seguir en verde. Actualizar el ADR 0007.
+  de ArchUnit comunes. Catalog y booking deben seguir en verde. Hecho (ADR 0007).

@@ -1,6 +1,6 @@
 # 0010. Consumidor imperativo con `block(timeout)` acotado
 
-- Estado: aceptada (N6a: topologia y camino feliz; N6b: fallos y DLQ; N6c completa el extremo a extremo)
+- Estado: aceptada y verificada (topologia, fallos y DLQ, arranque con el broker degradado; el humo de `docs/smoke` y el runbook de la DLQ del README del servicio se ejecutaron contra un RabbitMQ real). Quedan **dos asuntos abiertos**, al final.
 - Fecha: 2026-12-01
 - Alcance: `notification-service`
 
@@ -152,3 +152,14 @@ cuando un mensaje con una version que no leemos llega por una clave que si esta 
   competiria por la cola. `BookingEventsConsumerIT` lo arranca y lo detiene.
 - Tiempos de produccion de los reintentos: 5 intentos, backoff 1 s x2 hasta 30 s. Los tests los acortan (200 ms hasta
   800 ms) por propiedad en el perfil `test`; `BookingTopologyConfigTest` fija los de produccion.
+
+## Asuntos abiertos
+
+Decisiones **no tomadas** ni implementadas; no son parte de lo aceptado arriba.
+
+1. **Readiness y cola declarada.** La comprobacion de readiness no verifica que la cola exista (declaracion pasiva) y el
+   arranque no falla si no puede confirmarlo en el plazo: con el broker degradado el servicio puede quedar levantado sin
+   consumidor hasta que `RabbitAdmin` redeclare la cola (ver "Arranque con el broker degradado").
+2. **Causa del paron de arranque de los tests en Docker sobre Windows: no determinada** (dos observaciones, 439 s y 507 s).
+   El vigilante de arranque (`StartupWatchdogExtension`) hace que el build falle en un par de minutos y deje evidencia; no
+   explica la causa. No se ha vuelto a observar en las ejecuciones de N7.

@@ -1,6 +1,6 @@
 # 0009. Cursor de notificaciones, escritor unico y reanudacion sin huecos
 
-- Estado: aceptada (la migracion `V1__create_notification.sql` y el adaptador R2DBC de N4 lo implementan)
+- Estado: aceptada y verificada (migracion `V1__create_notification.sql`, adaptador R2DBC, reanudacion y escritor unico; confirmada de extremo a extremo por el humo de `docs/smoke`)
 - Fecha: 2026-11-27
 - Alcance: `notification-service`
 
@@ -108,5 +108,5 @@ silencio estaria prohibido porque rompe la garantia de arriba.
 - El `cursor` no se debe exponer como contador (hay huecos) ni compararse entre usuarios.
 - Un stream que se desborda se reconecta y repite parte del trabajo de relectura: aceptable frente a
   perder una notificacion.
-- La migracion de N4 crea la columna `cursor`, la restriccion `UNIQUE (user_id, source_message_id)`
+- La migracion `V1__create_notification.sql` crea la columna `cursor`, la restriccion `UNIQUE (user_id, source_message_id)`
   (la idempotencia) y los indices `(user_id, cursor DESC)` y el parcial de no leidas.

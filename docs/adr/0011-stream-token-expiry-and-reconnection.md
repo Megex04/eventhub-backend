@@ -119,7 +119,7 @@ de datos, pero si perdida de inmediatez y un limite de streams multiplicado.
   exclusiva) o cambiar la reanudacion a una marca que no dependa del orden de commit. Subir la concurrencia sin esto
   rompe la garantia de no perder notificaciones.
 
-Hasta entonces, desplegar **una replica** y tratarlo como limitacion en el README del servicio (N7).
+Hasta entonces, desplegar **una replica**; esta recogido como limitacion en el README del servicio.
 
 ## Orden de apagado
 
