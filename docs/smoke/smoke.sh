@@ -1,0 +1,271 @@
+#!/usr/bin/env bash
+# End-to-end smoke of EventHub on a developer machine. Docker Compose gives RabbitMQ, PostgreSQL and
+# Keycloak; the three services run locally from their jars. The flow follows one purchase from the
+# organizer's event to the notification the buyer gets over SSE, then stops notification-service
+# with a stream still open.
+#
+#   docs/smoke/smoke.sh              # builds nothing: run `./mvnw -DskipTests package` first
+#   SMOKE_KEEP_UP=1 docs/smoke/smoke.sh   # leave the services running afterwards
+#
+# It stops at the first step that fails and says which one; it never retries a failed step or
+# works around it. The transcript goes to docs/smoke/transcripts/. No fixed sleeps: every wait is a
+# poll with a deadline.
+set -uo pipefail
+
+cd "$(dirname "$0")/../.."
+ROOT="$(pwd)"
+HERE="$ROOT/docs/smoke"
+RUN="$HERE/run"
+mkdir -p "$HERE/transcripts"
+# One run at a time: two runs share the services and the buyer, and each one sees the other's data.
+LOCK="$HERE/.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  echo "!! another smoke run holds $LOCK (remove it if that run is gone)"
+  exit 2
+fi
+rm -rf "$RUN"
+mkdir -p "$RUN"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+TRANSCRIPT="$HERE/transcripts/smoke-$STAMP.txt"
+# A JWT must never reach a file that is kept: everything the script prints goes through this filter.
+redact() { sed -u -E 's/Bearer [A-Za-z0-9._~+\/=-]+/Bearer ***/g; s/eyJ[A-Za-z0-9._-]{20,}/***/g'; }
+exec > >(redact | tee "$TRANSCRIPT") 2>&1
+
+KEYCLOAK="http://localhost:8080"
+REALM_URL="$KEYCLOAK/realms/eventhub"
+CATALOG="http://localhost:8081"
+BOOKING="http://localhost:8082"
+NOTIFICATION="http://localhost:8084"
+export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-eventhub_dev}"
+export RABBITMQ_DEFAULT_PASS="${RABBITMQ_DEFAULT_PASS:-eventhub_dev}"
+
+PIDS=()
+SSE_PID=""
+
+say() { printf '\n== %s\n' "$*"; }
+ok() { printf '   ok: %s\n' "$*"; }
+
+fail() {
+  printf '\n!! FAILED at step: %s\n' "$*"
+  printf '   transcript: %s\n   logs: %s\n' "$TRANSCRIPT" "$RUN"
+  exit 1
+}
+
+cleanup() {
+  rmdir "$LOCK" 2>/dev/null
+  [ -n "${WSL_SH:-}" ] && [ "${SMOKE_KEEP_UP:-0}" != "1" ] && MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu -e bash "$WSL_SH" kill "$WSL_LOG" >/dev/null 2>&1
+  [ -n "$SSE_PID" ] && kill "$SSE_PID" 2>/dev/null
+  if [ "${SMOKE_KEEP_UP:-0}" != "1" ]; then
+    for pid in "${PIDS[@]:-}"; do
+      [ -n "$pid" ] && taskkill //PID "$pid" //T //F >/dev/null 2>&1
+    done
+  fi
+}
+trap cleanup EXIT
+
+# until_ok "description" seconds command...: polls (every 1 s) until the command succeeds.
+until_ok() {
+  local what="$1" limit="$2"
+  shift 2
+  local end=$((SECONDS + limit))
+  until "$@" >/dev/null 2>&1; do
+    [ "$SECONDS" -ge "$end" ] && fail "$what (no answer within ${limit} s)"
+    sleep 1
+  done
+  ok "$what"
+}
+
+# json 'expression' < body: prints the value of a Python expression over the parsed document d.
+json() { python -c "import sys,json; d=json.load(sys.stdin); print($1)"; }
+
+token() {
+  curl -sf -X POST "$REALM_URL/protocol/openid-connect/token" \
+    -d grant_type=password -d client_id=eventhub-web -d "username=$1" -d "password=$2" |
+    json "d['access_token']"
+}
+
+# ---- 0. infrastructure ----
+say "0. Infrastructure (docker compose)"
+docker compose up -d >/dev/null 2>&1 || fail "docker compose up"
+until_ok "keycloak realm is served" 120 curl -sf "$REALM_URL/.well-known/openid-configuration"
+until_ok "rabbitmq answers" 60 docker compose exec -T rabbitmq rabbitmq-diagnostics -q ping
+until_ok "postgres answers" 60 docker compose exec -T postgres pg_isready -U eventhub
+
+# ---- 1. the three services ----
+start_service() {
+  local name="$1" port="$2"
+  local jar
+  jar="$(cygpath -w "$ROOT/services/$name/target/$name-0.1.0-SNAPSHOT.jar")"
+  local pid pidfile="$RUN/$name.pid"
+  rm -f "$pidfile"
+  powershell.exe -NoProfile -File "$(cygpath -w "$HERE/start-service.ps1")"     -Jar "$jar" -Log "$(cygpath -w "$RUN/$name.log")" -PidFile "$(cygpath -w "$pidfile")" >/dev/null
+  pid="$(tr -d '\r\n ' <"$pidfile" 2>/dev/null)"
+  case "$pid" in ''|*[!0-9]*) fail "start $name (no valid pid: '$pid')" ;; esac
+  PIDS+=("$pid")
+  eval "PID_${name//-/_}=$pid"
+  ok "$name started (pid $pid)"
+  until_ok "$name is ready" 120 curl -sf "http://localhost:$port/actuator/health/readiness"
+}
+
+say "1. Services"
+for port in 8081 8082 8084; do
+  curl -s -o /dev/null --max-time 2 "http://localhost:$port/actuator/health"     && fail "port $port is already served by something else: stop it first"
+done
+for name in catalog-service booking-service notification-service; do
+  [ -f "services/$name/target/$name-0.1.0-SNAPSHOT.jar" ] || fail "jar of $name missing (./mvnw -DskipTests package)"
+done
+start_service catalog-service 8081
+start_service booking-service 8082
+start_service notification-service 8084
+
+# ---- 2. tokens ----
+say "2. Tokens from Keycloak"
+ORGANIZER_TOKEN="$(token organizer organizer_dev)" || fail "token of organizer"
+BUYER_TOKEN="$(token customer1 customer1_dev)" || fail "token of customer1"
+[ -n "$ORGANIZER_TOKEN" ] && [ -n "$BUYER_TOKEN" ] || fail "empty token"
+ok "organizer and customer1 have tokens"
+
+# ---- 3. the buyer opens the stream before anything happens ----
+say "3. Buyer opens the notification stream (curl -N)"
+curl -sN -H "Authorization: Bearer $BUYER_TOKEN" -H "Accept: text/event-stream" \
+  "$NOTIFICATION/api/v1/notifications/stream" >"$RUN/sse.out" 2>"$RUN/sse.err" &
+SSE_PID=$!
+until_ok "the stream is open (server wrote its first comment)" 20 grep -q "stream open" "$RUN/sse.out"
+
+auth=(-H "Authorization: Bearer $BUYER_TOKEN")
+# The database outlives a run, so the buyer may already have notifications: everything is relative.
+BASELINE="$(curl -sf "${auth[@]}" "$NOTIFICATION/api/v1/notifications/unread-count" | json "d['count']")" || fail "baseline unread-count"
+ok "the buyer starts with $BASELINE unread notification(s)"
+
+# ---- 4. catalog: create and publish ----
+say "4. Organizer creates and publishes an event in catalog"
+STARTS="$(python -c "import datetime as t; print((t.datetime.now(t.timezone.utc)+t.timedelta(days=30)).strftime('%Y-%m-%dT%H:%M:%SZ'))")"
+ENDS="$(python -c "import datetime as t; print((t.datetime.now(t.timezone.utc)+t.timedelta(days=30,hours=3)).strftime('%Y-%m-%dT%H:%M:%SZ'))")"
+CREATE_BODY="{\"title\":\"Smoke concert $STAMP\",\"venue\":\"Smoke Hall\",\"startsAt\":\"$STARTS\",\"endsAt\":\"$ENDS\",\"zones\":[{\"name\":\"General\",\"price\":{\"amount\":\"50.00\",\"currency\":\"USD\"},\"capacity\":100}]}"
+CREATED="$(curl -sf -X POST "$CATALOG/api/v1/events" -H "Authorization: Bearer $ORGANIZER_TOKEN" \
+  -H "Content-Type: application/json" -d "$CREATE_BODY")" || fail "create event"
+EVENT_ID="$(echo "$CREATED" | json "d['id']")"
+ZONE_ID="$(echo "$CREATED" | json "d['zones'][0]['id']")"
+ok "event $EVENT_ID created, zone $ZONE_ID"
+curl -sf -X POST "$CATALOG/api/v1/events/$EVENT_ID/publish" -H "Authorization: Bearer $ORGANIZER_TOKEN" \
+  >/dev/null || fail "publish event"
+ok "event published"
+
+# ---- 5. booking: projection ----
+say "5. Wait for the projection in booking-service (poll with a deadline)"
+until_ok "availability of the event is served by booking" 60 \
+  curl -sf "$BOOKING/api/v1/availability/$EVENT_ID"
+
+# ---- 6. reserve and pay ----
+say "6. Buyer reserves with an Idempotency-Key and pays"
+KEY="$(python -c "import uuid; print(uuid.uuid4())")"
+BOOK_BODY="{\"eventId\":\"$EVENT_ID\",\"items\":[{\"zoneId\":\"$ZONE_ID\",\"quantity\":2}]}"
+BOOKED="$(curl -sf -X POST "$BOOKING/api/v1/bookings" -H "Authorization: Bearer $BUYER_TOKEN" \
+  -H "Content-Type: application/json" -H "Idempotency-Key: $KEY" -d "$BOOK_BODY")" || fail "create booking"
+BOOKING_ID="$(echo "$BOOKED" | json "d['id']")"
+ok "booking $BOOKING_ID status $(echo "$BOOKED" | json "d['status']")"
+AGAIN="$(curl -sf -X POST "$BOOKING/api/v1/bookings" -H "Authorization: Bearer $BUYER_TOKEN" \
+  -H "Content-Type: application/json" -H "Idempotency-Key: $KEY" -d "$BOOK_BODY")" || fail "repeat booking"
+[ "$(echo "$AGAIN" | json "d['id']")" = "$BOOKING_ID" ] || fail "same Idempotency-Key gave another booking"
+ok "same Idempotency-Key and body: same booking"
+PAID="$(curl -sf -X POST "$BOOKING/api/v1/bookings/$BOOKING_ID/pay" -H "Authorization: Bearer $BUYER_TOKEN" \
+  -H "Content-Type: application/json" -d '{"paymentToken":"tok_approved"}')" || fail "pay booking"
+[ "$(echo "$PAID" | json "d['status']")" = "CONFIRMED" ] || fail "booking not CONFIRMED after pay: $PAID"
+ok "booking CONFIRMED"
+PAID_AT_MS="$(date +%s%3N)"
+
+say "6b. Two concurrent bookings by another buyer keep their own timestamps"
+B2_TOKEN="$(token customer2 customer2_dev)" || fail "token of customer2"
+PAIR=()
+for n in 1 2; do
+  curl -sf -X POST "$BOOKING/api/v1/bookings" -H "Authorization: Bearer $B2_TOKEN"     -H "Content-Type: application/json" -H "Idempotency-Key: $(python -c "import uuid; print(uuid.uuid4())")"     -d "$BOOK_BODY" >"$RUN/concurrent-$n.json" &
+  PAIR+=($!)
+done
+# Only these two: a bare wait would also wait for the open stream.
+wait "${PAIR[@]}"
+for n in 1 2; do [ -s "$RUN/concurrent-$n.json" ] || fail "concurrent booking $n did not answer"; done
+C1="$(json "d['createdAt']" <"$RUN/concurrent-1.json")"
+C2="$(json "d['createdAt']" <"$RUN/concurrent-2.json")"
+[ "$(json "d['id']" <"$RUN/concurrent-1.json")" != "$(json "d['id']" <"$RUN/concurrent-2.json")" ] || fail "two keys gave one booking"
+[ "$C1" != "$C2" ] || fail "two independent bookings share createdAt $C1"
+ok "createdAt differs: $C1 / $C2"
+
+# ---- 7. the notification arrives ----
+say "7. The notification arrives over SSE"
+# Polled every 50 ms (until_ok polls every second, too coarse to measure a latency).
+SSE_DEADLINE=$((SECONDS + 60))
+until grep -q "^event: notification" "$RUN/sse.out"; do
+  [ "$SECONDS" -ge "$SSE_DEADLINE" ] && fail "no notification reached the open stream within 60 s"
+  sleep 0.05
+done
+SSE_SEEN_MS="$(date +%s%3N)"
+ok "an 'event: notification' reached the open stream"
+echo "   latency: pay response -> notification on the stream: $((SSE_SEEN_MS - PAID_AT_MS)) ms (client side, polled every 50 ms)"
+echo "   --- what the stream received ---"
+sed 's/^/   | /' "$RUN/sse.out"
+grep -q "BOOKING_CONFIRMED" "$RUN/sse.out" || fail "the notification is not BOOKING_CONFIRMED"
+SERVER_LATENCY="$(grep "^data:" "$RUN/sse.out" | head -1 | sed 's/^data: //' | json "int((__import__('datetime').datetime.fromisoformat(d['createdAt'].replace('Z','+00:00')) - __import__('datetime').datetime.fromisoformat(d['payload']['confirmedAt'].replace('Z','+00:00'))).total_seconds()*1000)")"
+echo "   latency: booking confirmedAt -> notification createdAt: ${SERVER_LATENCY} ms (outbox poll + broker + consumer)"
+grep -q "$BOOKING_ID" "$RUN/sse.out" || fail "the notification does not name the booking"
+ok "BOOKING_CONFIRMED for booking $BOOKING_ID"
+
+# ---- 8. REST: unread-count, list, read-all ----
+say "8. REST: unread-count, list, read-all"
+UNREAD="$(curl -sf "${auth[@]}" "$NOTIFICATION/api/v1/notifications/unread-count" | json "d['count']")" || fail "unread-count"
+[ "$UNREAD" = "$((BASELINE + 1))" ] || fail "unread-count is $UNREAD, expected $((BASELINE + 1)) (baseline $BASELINE + this purchase)"
+ok "unread-count = $UNREAD (baseline $BASELINE + 1)"
+LISTED="$(curl -sf "${auth[@]}" "$NOTIFICATION/api/v1/notifications?page=0&size=50")" || fail "list"
+echo "$LISTED" | grep -q "$BOOKING_ID" || fail "the list does not contain this booking's notification"
+ok "list contains the notification of booking $BOOKING_ID ($(echo "$LISTED" | json "d['totalElements']") in total)"
+UPDATED="$(curl -sf -X POST "${auth[@]}" "$NOTIFICATION/api/v1/notifications/read-all" | json "d['updated']")" || fail "read-all"
+[ "$UPDATED" = "$UNREAD" ] || fail "read-all updated $UPDATED, expected $UNREAD"
+ok "read-all updated $UPDATED"
+[ "$(curl -sf "${auth[@]}" "$NOTIFICATION/api/v1/notifications/unread-count" | json "d['count']")" = "0" ] || fail "unread-count is not 0 after read-all"
+ok "unread-count = 0"
+OTHER_TOKEN="$B2_TOKEN"
+OTHER_UNREAD="$(curl -sf -H "Authorization: Bearer $OTHER_TOKEN" "$NOTIFICATION/api/v1/notifications/unread-count" | json "d['count']")" || fail "unread-count of customer2"
+echo "$(curl -sf -H "Authorization: Bearer $OTHER_TOKEN" "$NOTIFICATION/api/v1/notifications?page=0&size=50")" | grep -q "$BOOKING_ID"   && fail "another user sees this booking's notification"
+ok "another user does not see it (isolation); customer2 has $OTHER_UNREAD unread of its own"
+
+# ---- 9. shutdown with the stream open (real SIGTERM, under WSL) ----
+if ! wsl.exe -d Ubuntu -e bash -c 'test -x "$HOME/eventhub-jre/bin/java"' >/dev/null 2>&1; then
+  say "9. SKIPPED: no WSL (Ubuntu) with a JRE in ~/eventhub-jre; see docs/smoke/README.md"
+  say "SMOKE PASSED (steps 1-8; step 9 skipped)"
+  echo "transcript: $TRANSCRIPT"
+  exit 0
+fi
+say "9. SIGTERM to notification-service with a stream still open"
+# Windows has no SIGTERM: the service is restarted under a Linux JVM in WSL (see wsl-service.sh).
+[ -n "$SSE_PID" ] && kill "$SSE_PID" 2>/dev/null
+wait "$SSE_PID" 2>/dev/null
+SSE_PID=""
+taskkill //PID "$PID_notification_service" //T //F >/dev/null 2>&1
+until_ok "the Windows notification-service released its port" 30 bash -c '! curl -sf -o /dev/null --max-time 2 http://localhost:8084/actuator/health'
+# Git Bash would rewrite the /mnt/... arguments of wsl.exe as Windows paths.
+wsl() { MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu "$@"; }
+WSL_SH="$(wsl -e wslpath -a "$(cygpath -m "$HERE/wsl-service.sh")" | tr -d '\r')"
+WSL_JAR="$(wsl -e wslpath -a "$(cygpath -m "$ROOT/services/notification-service/target/notification-service-0.1.0-SNAPSHOT.jar")" | tr -d '\r')"
+WSL_LOG="$(wsl -e wslpath -a "$(cygpath -m "$RUN/notification-wsl.log")" | tr -d '\r')"
+wsl -e bash "$WSL_SH" start "$WSL_JAR" "$WSL_LOG" >/dev/null 2>&1 || fail "start notification-service under WSL"
+until_ok "notification-service under WSL is ready" 120 curl -sf "http://localhost:8084/actuator/health/readiness"
+SHUT_TOKEN="$(token customer1 customer1_dev)" || fail "token for the shutdown stream"
+curl -sN -H "Authorization: Bearer $SHUT_TOKEN" -H "Accept: text/event-stream"   "$NOTIFICATION/api/v1/notifications/stream" >"$RUN/sse-shutdown.out" 2>"$RUN/sse-shutdown.err" &
+SSE_PID=$!
+until_ok "the stream is open on the WSL instance" 20 grep -q "stream open" "$RUN/sse-shutdown.out"
+STOP_OUT="$(wsl -e bash "$WSL_SH" term "$WSL_LOG" 10 | tr -d '\r')"
+echo "   SIGTERM: $STOP_OUT"
+case "$STOP_OUT" in
+  EXITED*) ok "the process exited within the limit (10 s)" ;;
+  *) fail "notification-service did not exit within 10 s: $STOP_OUT" ;;
+esac
+wait "$SSE_PID"
+SSE_RC=$?
+SSE_PID=""
+echo "   curl -N exit code: $SSE_RC (0 = the server ended the response cleanly; 18 or 56 = it was cut)"
+[ "$SSE_RC" = "0" ] || fail "the stream did not end cleanly (curl exit $SSE_RC): $(cat "$RUN/sse-shutdown.err")"
+ok "the stream ended cleanly"
+echo "   --- shutdown lines of the log ---"
+grep -iE "graceful|Commencing|shutdown|Stopping" "$RUN/notification-wsl.log" | tail -8 | cut -c1-240 | sed 's/^/   | /'
+
+say "SMOKE PASSED"
+echo "transcript: $TRANSCRIPT"

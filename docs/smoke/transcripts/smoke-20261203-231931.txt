@@ -1,0 +1,76 @@
+
+== 0. Infrastructure (docker compose)
+   ok: keycloak realm is served
+   ok: rabbitmq answers
+   ok: postgres answers
+
+== 1. Services
+   ok: catalog-service started (pid 15148)
+   ok: catalog-service is ready
+   ok: booking-service started (pid 14240)
+   ok: booking-service is ready
+   ok: notification-service started (pid 43580)
+   ok: notification-service is ready
+
+== 2. Tokens from Keycloak
+   ok: organizer and customer1 have tokens
+
+== 3. Buyer opens the notification stream (curl -N)
+   ok: the stream is open (server wrote its first comment)
+   ok: the buyer starts with 0 unread notification(s)
+
+== 4. Organizer creates and publishes an event in catalog
+   ok: event 565ffe1f-173e-4ead-83bd-e98429325b5a created, zone 2c24fd79-e8d8-48f1-ba8e-78343dce0fcd
+   ok: event published
+
+== 5. Wait for the projection in booking-service (poll with a deadline)
+   ok: availability of the event is served by booking
+
+== 6. Buyer reserves with an Idempotency-Key and pays
+   ok: booking 692c9fb4-bc5d-41b8-9837-9a958cac6bcd status PENDING
+   ok: same Idempotency-Key and body: same booking
+   ok: booking CONFIRMED
+
+== 6b. Two concurrent bookings by another buyer keep their own timestamps
+   ok: createdAt differs: 2026-12-04T04:20:11.436848Z / 2026-12-04T04:20:11.451531Z
+
+== 7. The notification arrives over SSE
+   ok: an 'event: notification' reached the open stream
+   latency: pay response -> notification on the stream: 586 ms (client side, polled every 50 ms)
+   --- what the stream received ---
+   | : stream open
+   | 
+   | id: 21
+   | event: notification
+   | data: {"id":"7670c092-bf6e-4eac-9675-cb16fedbfd04","cursor":21,"type":"BOOKING_CONFIRMED","payload":{"bookingId":"692c9fb4-bc5d-41b8-9837-9a958cac6bcd","eventId":"565ffe1f-173e-4ead-83bd-e98429325b5a","paymentId":"fa19c541-1739-4674-9938-9b68fec2b9ef","total":{"amount":"100.00","currency":"USD"},"confirmedAt":"2026-12-04T04:20:11.059283Z"},"createdAt":"2026-12-04T04:20:11.130131Z"}
+   | 
+   latency: booking confirmedAt -> notification createdAt: 70 ms (outbox poll + broker + consumer)
+   ok: BOOKING_CONFIRMED for booking 692c9fb4-bc5d-41b8-9837-9a958cac6bcd
+
+== 8. REST: unread-count, list, read-all
+   ok: unread-count = 1 (baseline 0 + 1)
+   ok: list contains the notification of booking 692c9fb4-bc5d-41b8-9837-9a958cac6bcd (11 in total)
+   ok: read-all updated 1
+   ok: unread-count = 0
+   ok: another user does not see it (isolation); customer2 has 10 unread of its own
+
+== 9. SIGTERM to notification-service with a stream still open
+   ok: the Windows notification-service released its port
+   ok: notification-service under WSL is ready
+   ok: the stream is open on the WSL instance
+   SIGTERM: EXITED ms=3336
+   ok: the process exited within the limit (10 s)
+   curl -N exit code: 0 (0 = the server ended the response cleanly; 18 or 56 = it was cut)
+   ok: the stream ended cleanly
+   --- shutdown lines of the log ---
+   | {"@timestamp":"2026-12-03T23:20:29.332017525-05:00","@version":"1","message":"stopped bean 'inbound.notification-booking-events'","logger_name":"org.springframework.integration.amqp.inbound.AmqpInboundChannelAdapter","thread_name":"SpringAp
+   | {"@timestamp":"2026-12-03T23:20:29.337001651-05:00","@version":"1","message":"Commencing graceful shutdown. Waiting for active requests to complete","logger_name":"org.springframework.boot.reactor.netty.GracefulShutdown","thread_name":"Spri
+   | {"@timestamp":"2026-12-03T23:20:29.339261472-05:00","@version":"1","message":"Graceful shutdown complete","logger_name":"org.springframework.boot.reactor.netty.GracefulShutdown","thread_name":"netty-shutdown","level":"INFO","level_value":20
+   | {"@timestamp":"2026-12-03T23:20:29.345329023-05:00","@version":"1","message":"Channel 'notification-service.rabbit-705531384.bookingEvents-in-0.errors' has 1 subscriber(s).","logger_name":"org.springframework.cloud.stream.binder.BinderError
+   | {"@timestamp":"2026-12-03T23:20:29.34684514-05:00","@version":"1","message":"Channel 'notification-service.rabbit-705531384.bookingEvents-in-0.errors' has 0 subscriber(s).","logger_name":"org.springframework.cloud.stream.binder.BinderErrorC
+   | {"@timestamp":"2026-12-03T23:20:31.407475292-05:00","@version":"1","message":"Removing {logging-channel-adapter:_org.springframework.integration.errorLogger} as a subscriber to the 'errorChannel' channel","logger_name":"org.springframework.
+   | {"@timestamp":"2026-12-03T23:20:31.408330106-05:00","@version":"1","message":"Channel 'notification-service.errorChannel' has 0 subscriber(s).","logger_name":"org.springframework.integration.channel.PublishSubscribeChannel","thread_name":"S
+   | {"@timestamp":"2026-12-03T23:20:31.409142898-05:00","@version":"1","message":"stopped bean '_org.springframework.integration.errorLogger'","logger_name":"org.springframework.integration.endpoint.EventDrivenConsumer","thread_name":"SpringApp
+
+== SMOKE PASSED
+transcript: /d/LOCAL-dev/proyecto-1-claude/eventhub/docs/smoke/transcripts/smoke-20261203-231931.txt
