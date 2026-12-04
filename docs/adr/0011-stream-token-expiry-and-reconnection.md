@@ -141,3 +141,26 @@ Una pausa y reanudacion del contexto (la cache de contextos de los tests la hace
 vida: `StreamsShutdown.start()` abre una fuente en vivo nueva. `ConsumerShutdown.start()` no arranca el binding: lo
 arranca su propio ciclo de vida.
 
+### Confirmado con un proceso real (humo de N7a)
+
+El orden de las fases lo fija `ShutdownOrderIT`, pero un SIGTERM real al servicio con un stream abierto
+(`docs/smoke/`, paso 9) destapo un defecto que los tests no veian: **el apagado ordenado del servidor web esperaba
+los 20 s completos**. Los streams no terminaban aunque `StreamsShutdown` cerrara el difusor.
+
+Causa: el stream es un `merge` de las notificaciones, el latido y la senal de desborde. La senal de desborde solo emite
+si el buffer se llena, asi que nunca completa; como `merge` completa cuando completan todas sus fuentes, el stream
+seguia abierto cuando las notificaciones ya habian terminado.
+
+Correccion: `takeUntilOther` sobre el flujo ya compuesto (el nivel mas externo), con una senal que se emite solo al
+**completar** las notificaciones (un fallo debe llegar al cliente como error, no ocultarse como un fin normal). El cierre
+por apagado tiene su propio motivo, `SHUTDOWN` (etiqueta `shutdown`): no se cuenta como `client_disconnect` ni como
+`error`. Cubierto por `StreamShutdownTest` (en reposo, a mitad de una reanudacion y con los temporizadores pendientes)
+y por `StreamShutdownIT` (un stream real por HTTP termina en segundos).
+
+Medido por el humo despues de la correccion: SIGTERM con un stream abierto -> el proceso sale en ~3,3 s, el apagado
+ordenado del servidor web termina en milisegundos (antes 20 s) y el cliente ve el stream terminar limpio.
+
+Limite conocido: al completar, el flujo compuesto puede descartar la ultima notificacion que aun no habia entregado
+(esta en el buffer del `merge`). Es aceptable: se guardo en la base de datos y el cliente la recupera al reconectar con
+`Last-Event-ID`.
+
