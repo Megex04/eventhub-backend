@@ -1,10 +1,11 @@
 diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+index 17f65ba..bd51778 100644
 --- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
 +++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
-@@ -186,9 +186,7 @@
-               notifications.cast(StreamEvent.class).doOnTerminate(ended::tryEmitEmpty),
-               heartbeats,
-               live.overflow())
+@@ -198,9 +198,7 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
+           // On the composed flow, not on one source: whichever source does not complete (the
+           // overflow signal never does unless the buffer fills) must not keep the stream open.
+           .takeUntilOther(completed.asMono())
 -          .takeUntilOther(
 -              Mono.delay(untilTokenExpires())
 -                  .doOnNext(tick -> reason.compareAndSet(null, StreamCloseReason.TOKEN_EXPIRED)))
