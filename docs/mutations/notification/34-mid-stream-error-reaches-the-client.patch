@@ -1,0 +1,12 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/NotificationStreamController.java
+@@ -98,7 +98,7 @@
+             // Whatever ends the stream, the client sees it end like any other end: no error event,
+             // no half-written frame. It reconnects with its last id and the database has the rest.
+             // The use case has already recorded why: the reason, the last cursor, the class.
+-            .onErrorResume(error -> Flux.empty());
++            ; // MUTATION: a failure half way through is not turned into a clean end
+     return response.writeAndFlushWith(frames.map(frame -> Mono.just(buffer(buffers, frame))));
+   }
+ 

@@ -1,0 +1,12 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java
+@@ -100,7 +100,7 @@
+   }
+ 
+   private ProblemDetail tooManyStreams(ServerWebExchange exchange, HttpHeaders headers) {
+-    headers.set(HttpHeaders.RETRY_AFTER, Long.toString(policy.retryAfterSeconds()));
++    // MUTATION: the 429 carries no Retry-After
+     return problem(
+         exchange,
+         HttpStatus.TOO_MANY_REQUESTS,

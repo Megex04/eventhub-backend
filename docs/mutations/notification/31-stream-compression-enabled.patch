@@ -1,0 +1,18 @@
+diff --git a/services/notification-service/src/main/resources/application.yml b/services/notification-service/src/main/resources/application.yml
+--- a/services/notification-service/src/main/resources/application.yml
++++ b/services/notification-service/src/main/resources/application.yml
+@@ -74,10 +74,12 @@
+ server:
+   port: 8084
+   # In-flight requests finish; the event streams are closed first (StreamsShutdown), or they would hold it.
+   shutdown: graceful
+   compression:
+-    # An event stream must never be compressed: a compressor buffers, and a client would see nothing.
+-    enabled: false
++    # MUTATION: the stream is compressed
++    enabled: true
++    mime-types: text/event-stream
++    min-response-size: 1
+ 
+ management:
+   server:

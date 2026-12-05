@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/resources/application.yml b/services/notification-service/src/main/resources/application.yml
+index a67775e..372da6b 100644
+--- a/services/notification-service/src/main/resources/application.yml
++++ b/services/notification-service/src/main/resources/application.yml
+@@ -39,7 +39,7 @@ spring:
+             # Retries happen in process, with backoff; when they run out the message is republished
+             # to the dead-letter queue. The sum of the waits (1+2+4+8 s) is how long a failing
+             # message holds the queue, and the block timeout of the consumer stays below the cap.
+-            max-attempts: 5
++            max-attempts: 2147483647
+             back-off-initial-interval: 1000
+             back-off-multiplier: 2.0
+             back-off-max-interval: 30000

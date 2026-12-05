@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
+index ff8093b..6083dd3 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
+@@ -51,7 +51,7 @@ public class R2dbcNotificationRepository implements NotificationRepository {
+                 "INSERT INTO notification"
+                     + " (id, user_id, type, payload, source_message_id, created_at)"
+                     + " VALUES ($1, $2, $3, $4::jsonb, $5, $6)"
+-                    + " ON CONFLICT (user_id, source_message_id) DO NOTHING"
++                    // MUTATION: no ON CONFLICT, a redelivery is an error instead of a no-op
+                     + " RETURNING "
+                     + COLUMNS)
+             .bind(0, draft.id())

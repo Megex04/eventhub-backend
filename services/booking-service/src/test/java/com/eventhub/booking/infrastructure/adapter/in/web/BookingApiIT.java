@@ -479,9 +479,9 @@ class BookingApiIT extends ApiIT {
     String[] bad = {
       null,
       "garbage",
-      com.eventhub.booking.support.TestTokens.expired(USER),
-      com.eventhub.booking.support.TestTokens.signedWithUntrustedKey(USER),
-      com.eventhub.booking.support.TestTokens.withSubject("alice-not-a-uuid")
+      com.eventhub.testsupport.TestTokens.expired(USER),
+      com.eventhub.testsupport.TestTokens.signedWithUntrustedKey(USER),
+      com.eventhub.testsupport.TestTokens.withSubject("alice-not-a-uuid")
     };
 
     for (String token : bad) {

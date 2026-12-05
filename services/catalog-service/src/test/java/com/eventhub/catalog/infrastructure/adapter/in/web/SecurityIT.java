@@ -8,7 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.eventhub.catalog.support.TestTokens;
+import com.eventhub.testsupport.TestTokens;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -77,7 +77,9 @@ class SecurityIT extends WebIntegrationTest {
   @Test
   void should_answer_401_when_the_token_has_expired() throws Exception {
     mockMvc
-        .perform(withToken(get(EVENTS + "/" + UUID.randomUUID()), TestTokens.expired(ORGANIZER_ID)))
+        .perform(
+            withToken(
+                get(EVENTS + "/" + UUID.randomUUID()), TestTokens.expiredOrganizer(ORGANIZER_ID)))
         .andExpect(status().isUnauthorized())
         .andExpect(jsonPath("$.type").value(PROBLEMS + "unauthorized"));
   }
@@ -88,7 +90,7 @@ class SecurityIT extends WebIntegrationTest {
         .perform(
             withToken(
                 json(request(HttpMethod.POST, EVENTS), eventJson("Rock Fest")),
-                TestTokens.signedWithUntrustedKey(ORGANIZER_ID)))
+                TestTokens.organizerSignedWithUntrustedKey(ORGANIZER_ID)))
         .andExpect(status().isUnauthorized());
   }
 

@@ -1,0 +1,42 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+index 2da8408..8e41150 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+@@ -159,15 +159,14 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
+ 
+     private final Sinks.Many<Notification> buffer;
+     private final Sinks.One<Throwable> overflow = Sinks.one();
+-    private final Disposable subscription;
++    private Disposable subscription = () -> {};
++    private final Flux<Notification> source;
++    private final int capacity;
+ 
+     private LiveBuffer(Flux<Notification> source, int capacity) {
+       this.buffer = Sinks.many().unicast().onBackpressureBuffer(new ArrayBlockingQueue<>(capacity));
+-      this.subscription =
+-          source.subscribe(
+-              notification -> offer(notification, capacity),
+-              error -> buffer.tryEmitError(error),
+-              () -> buffer.tryEmitComplete());
++      this.source = source; // MUTATION: the live source is subscribed only after the replay
++      this.capacity = capacity;
+     }
+ 
+     static LiveBuffer start(Flux<Notification> source, StreamPolicy policy) {
+@@ -185,7 +184,15 @@ public class StreamNotificationsService implements StreamNotificationsUseCase {
+ 
+     /** What was buffered and what comes next, minus whatever was already sent. */
+     Flux<Notification> drain(AtomicLong lastSent) {
+-      return buffer.asFlux().filter(notification -> notification.cursor() > lastSent.get());
++      return Flux.defer(
++          () -> {
++            subscription =
++                source.subscribe(
++                    notification -> offer(notification, capacity),
++                    error -> buffer.tryEmitError(error),
++                    () -> buffer.tryEmitComplete());
++            return buffer.asFlux().filter(notification -> notification.cursor() > lastSent.get());
++          });
+     }
+ 
+     /**

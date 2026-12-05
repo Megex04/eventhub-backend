@@ -57,9 +57,14 @@ eventhub/
     catalog-service/           # Spring MVC + JPA
     booking-service/           # Spring MVC + JPA + outbox
     notification-service/      # WebFlux + R2DBC + SSE
+  libs/
+    contract-testing/          # (test) esquemas de contracts/ y conformidad OpenAPI
+    test-support/              # (test) contenedores compartidos, TestTokens, reglas ArchUnit comunes
   docs/
     prompts/                   # prompts por hito para Claude Code
-    adr/                       # decisiones de arquitectura (formato MADR corto)
+    adr/                       # decisiones de arquitectura (formato MADR corto); indice en adr/README.md
+    smoke/                     # humo de extremo a extremo (Compose + los tres servicios) y su transcripcion
+    mutations/                 # mutaciones por servicio (booking en la raiz, notification en notification/)
 ```
 
 ## Arquitectura hexagonal (por servicio)
@@ -180,7 +185,10 @@ infrastructure/
 docker compose up -d                 # postgres, rabbitmq, keycloak
 ./mvnw -q verify                     # compila, tests unitarios + integracion, ArchUnit
 ./mvnw -pl services/catalog-service -am verify
-./mvnw -pl services/catalog-service spring-boot:run -Dspring-boot.run.profiles=local
+# En un clon limpio `spring-boot:run -pl ...` falla (las libs de test no estan en el reactor ni en ~/.m2): construye el jar y arrancalo
+./mvnw -B -pl services/notification-service -am -DskipTests package
+java -jar services/notification-service/target/notification-service-0.1.0-SNAPSHOT.jar --spring.profiles.active=local
+docs/smoke/smoke.sh                  # humo de extremo a extremo (un solo a la vez; el paso SIGTERM necesita WSL/Linux)
 ```
 
 ## Fuera de alcance (MVP)
@@ -246,3 +254,74 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 ### Seguridad
 - Cualquier usuario autenticado puede reservar; no se requiere rol especial. Lectura de disponibilidad publica (`security: []` en el contrato).
 - `management` de Actuator fuera del puerto publico en perfiles no locales.
+
+## notification-service: reglas especificas
+
+### Stack reactivo
+- Spring WebFlux, Spring Data R2DBC (o `DatabaseClient`) y Reactor. **Flyway usa JDBC solo al arrancar** (migraciones); en el camino de ejecucion
+  no hay JDBC ni llamadas bloqueantes.
+- Puerto 8084 (gestion en 8085 fuera de local/test). Base de datos `notification` (init script en el compose, como `booking`).
+- Hexagonal con matices reactivos:
+  - `domain`: **sin Reactor**, sin Spring, sin Jackson. Solo JDK.
+  - `application`: puede usar `Mono`/`Flux` (Reactor es una biblioteca, no un framework de aplicacion); los puertos son reactivos. Sin anotaciones de Spring.
+  - `infrastructure`: adaptadores (web, R2DBC, mensajeria) y `@Configuration`.
+- **Prohibido `.block()`, `.toFuture().get()`, `Thread.sleep` y JDBC** en `domain`, `application` y adaptadores web/persistencia. La **unica** excepcion es la clase del
+  adaptador consumidor de mensajeria (ver mas abajo). Se verifica con ArchUnit.
+- **BlockHound** activo en todos los tests reactivos (instalado una vez). Un test que dispare una llamada bloqueante en un hilo no bloqueante debe fallar.
+- Tests reactivos con `StepVerifier` y `VirtualTimeScheduler`; nunca `sleep`.
+- Propagacion de contexto: `X-Correlation-Id` y `traceId` viajan por el **Reactor Context** y se vuelcan al MDC (habilitar la propagacion automatica de contexto
+  de Reactor/Micrometer). Test: el log de un consumidor y el de una peticion HTTP llevan su correlationId.
+
+### Notificaciones
+- Una notificacion **por evento y por usuario**. Eventos consumidos (solo de `booking-service`):
+  `BookingConfirmed` -> `BOOKING_CONFIRMED`; `BookingExpired` -> `BOOKING_EXPIRED`; `BookingCancelled` -> `BOOKING_CANCELLED`;
+  `BookingPaymentRefunded` -> `PAYMENT_REFUNDED`. `BookingCreated` **no** genera notificacion.
+- Dominio: `Notification` (id UUID, cursor, userId, type, payload tipado, createdAt, readAt), `NotificationType` y un `sealed interface NotificationPayload`
+  con un `record` por tipo (espejo del evento). La serializacion a JSON es de `infrastructure`.
+- `markRead` es idempotente y conserva el `readAt` original. `markAllRead` devuelve cuantas cambiaron.
+- **Idempotencia:** `UNIQUE (user_id, source_message_id)` y `INSERT ... ON CONFLICT DO NOTHING` con `RETURNING`; solo si se inserto se publica al stream en vivo.
+  Un duplicado at-least-once no genera dos notificaciones ni dos emisiones SSE. No se usa tabla `processed_message`: la propia clave unica es la idempotencia (ADR).
+- `source_message_id` = `messageId` del envelope del evento. `userId` y `bookingId` salen del `data` del evento.
+- Sin ampliaciones fuera de alcance: no hay fan-out de eventos de catalog, ni push/email, ni retencion/purga, ni multi-instancia.
+
+### Consumo de eventos
+- Una cola `notification-booking-events` con las 4 routing keys `booking.booking.<confirmed|expired|cancelled|payment-refunded>.v1`; DLQ `notification-booking-events.dlq`.
+  Cola y DLQ se **declaran al arrancar**. `concurrency 1`, `prefetch 1`.
+- Reintentos **en proceso** con backoff (mismos criterios que booking: total modesto y configurable); al agotarse -> DLQ, sin bloquear los siguientes. JSON roto, envelope invalido o campo obligatorio
+  ausente de un tipo conocido -> reintentos y DLQ. Version mayor desconocida del envelope -> DLQ en el primer intento (reintentar no la arregla).
+  Tipo desconocido o `BookingCreated` (no notifica) -> **ack** + log debug + metrica, nunca DLQ. **Lector tolerante:** ignora campos desconocidos, falla si falta uno obligatorio.
+- **Adaptador consumidor imperativo** (ADR 0010): corre en el hilo del listener AMQP, que no es un hilo del event loop, y suscribe al caso de uso reactivo con
+  `block(timeout)`. Es **el unico lugar** donde se permite `block()`. Asi se conservan las semanticas ya probadas de reintento y DLQ de booking.
+  Si en la planificacion propones el binder reactivo, justifica que preserva orden, reintentos y DLQ.
+- La publicacion al stream en vivo ocurre **despues** de que la fila este confirmada en la BD, nunca antes.
+- Metricas: mensajes consumidos, fallidos, enviados a DLQ, notificaciones registradas, duplicados ignorados.
+
+### Cursor y orden (por que `concurrency 1`)
+- `cursor` es una columna `BIGINT GENERATED ALWAYS AS IDENTITY`. Con **un solo escritor** (consumidor con concurrency 1), el orden de `cursor` coincide con el orden de commit,
+  y por tanto reanudar con `Last-Event-ID` no pierde notificaciones. **Subir la concurrencia rompe esa garantia** (un cursor menor podria confirmarse despues de uno mayor ya entregado):
+  no cambiarlo sin un ADR que lo resuelva (ADR 0009).
+
+### SSE
+- `GET /api/v1/notifications/stream` (`text/event-stream`), implementado a mano (no generado). Cabeceras: `Cache-Control: no-cache`, `X-Accel-Buffering: no`.
+- Formato: `id: <cursor>`, `event: notification`, `data: <JSON de Notification>`; heartbeat `: keepalive` cada ~20 s (configurable).
+- **Reanudacion sin huecos ni duplicados:** suscribirse primero a la fuente en vivo (con buffer), luego reenviar desde la BD las de `cursor > Last-Event-ID` en paginas de 500 hasta agotar las pendientes (en orden, sin truncar),
+  y descartar del flujo en vivo las de `cursor <=` el ultimo reenviado. `Last-Event-ID` invalido -> 400.
+- **Aislamiento:** un usuario nunca recibe notificaciones de otro (test explicito con dos usuarios conectados a la vez).
+- **Contrapresion:** buffer acotado por suscriptor; si se desborda, **se cierra el stream** y el cliente reconecta con `Last-Event-ID` (la BD es la fuente de verdad). Nada de descartar en silencio.
+- El stream **se cierra cuando expira el token** (`exp` del JWT); el cliente reautentica y reconecta.
+- Maximo 5 streams simultaneos por usuario (configurable); el sexto -> 429 `too-many-streams`. Los contadores se liberan al cerrarse el stream, sea cual sea la causa (test de fuga).
+- Difusion en memoria (`Sinks.Many`) de una **sola instancia**: documentado como limitacion y camino de escalado (ADR 0011), sin implementarlo.
+- **Apagado ordenado** (fijado por `ShutdownOrderIT`, ADR 0011): primero el consumidor de mensajeria, despues los streams abiertos (`StreamsShutdown`), despues el servidor web y por ultimo el pool de BD.
+  Los streams se cierran **antes** que el servidor web o este esperaria su plazo completo (`timeout-per-shutdown-phase`). El cierre por apagado es el motivo `shutdown`: no cuenta como `client_disconnect` ni como error.
+  Un `takeUntilOther` va siempre sobre el flujo **ya compuesto** del stream: una fuente que no completa (la senal de desborde) no debe retenerlo.
+- **Arranque con el broker degradado:** timeouts de conexion y de RPC de canal acotados (5 s) para fallar rapido; el vigilante de arranque de los tests deja evidencia si el contexto no se crea (ADR 0010).
+
+### API REST y seguridad
+- Contract-first para los endpoints REST desde `contracts/openapi/notification-api.yaml` (interfaces reactivas generadas, `interfaceOnly`). El endpoint SSE queda fuera de la generacion.
+- `userId` desde `sub` (si no es UUID -> 401); notificacion ajena -> 404; listados filtrados **en SQL** por usuario (test con dos usuarios y paginacion).
+- ProblemDetail (RFC 9457) como en los otros servicios, tambien para 401/403 (en WebFlux via `ServerAuthenticationEntryPoint`/`ServerAccessDeniedHandler`) y para errores del framework.
+- Conformidad de las respuestas REST con el OpenAPI; para el SSE, tests de cabeceras y formato.
+
+### Soporte de test compartido
+- Con este tercer servicio se **extrae** a `libs/test-support` (scope test) lo que catalog y booking duplican: contenedores compartidos de PostgreSQL y RabbitMQ, `TestTokens` y las reglas
+  de ArchUnit comunes. Catalog y booking deben seguir en verde. Hecho (ADR 0007).

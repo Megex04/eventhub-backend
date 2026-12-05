@@ -1,0 +1,12 @@
+diff --git a/services/notification-service/src/main/resources/application.yml b/services/notification-service/src/main/resources/application.yml
+--- a/services/notification-service/src/main/resources/application.yml
++++ b/services/notification-service/src/main/resources/application.yml
+@@ -16,7 +16,7 @@
+     default-property-inclusion: non_null
+   reactor:
+     # Copies the correlation id between the Reactor Context and the MDC on every thread hop.
+-    context-propagation: auto
++    # MUTATION: automatic context propagation is not enabled
+   # Broker connection comes from the environment; credentials have no default on purpose.
+   rabbitmq:
+     host: ${RABBITMQ_HOST:localhost}

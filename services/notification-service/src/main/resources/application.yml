@@ -1,0 +1,137 @@
+spring:
+  application:
+    name: notification-service
+  lifecycle:
+    # Bounds each phase of a graceful shutdown: a stuck request cannot hold the process for ever.
+    timeout-per-shutdown-phase: 20s
+  # Runtime access is reactive (R2DBC). The connection settings come from the environment; the
+  # password has no default on purpose.
+  r2dbc:
+    url: ${R2DBC_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  # Flyway is the only JDBC user and only runs at startup, to migrate (CLAUDE.md, notification annex).
+  flyway:
+    url: ${DB_URL}
+    user: ${DB_USER}
+    password: ${DB_PASSWORD}
+  jackson:
+    default-property-inclusion: non_null
+  reactor:
+    # Copies the correlation id between the Reactor Context and the MDC on every thread hop.
+    context-propagation: auto
+  # Broker connection comes from the environment; credentials have no default on purpose.
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER}
+    password: ${RABBITMQ_PASSWORD}
+    connection-timeout: 5s
+    channel-rpc-timeout: 5s
+  cloud:
+    function:
+      definition: bookingEvents
+    stream:
+      bindings:
+        # The one consumer of the booking events (ADR 0010): one queue, four routing keys, one thread.
+        bookingEvents-in-0:
+          destination: eventhub.events
+          group: notification-booking-events
+          consumer:
+            concurrency: 1
+            # Retries happen in process, with backoff; when they run out the message is republished
+            # to the dead-letter queue. The sum of the waits (1+2+4+8 s) is how long a failing
+            # message holds the queue, and the block timeout of the consumer stays below the cap.
+            max-attempts: 5
+            back-off-initial-interval: 1000
+            back-off-multiplier: 2.0
+            back-off-max-interval: 30000
+            # A major version we do not read is not fixed by trying again: straight to the DLQ.
+            retryable-exceptions:
+              com.eventhub.notification.infrastructure.adapter.in.messaging.UnsupportedVersionException: false
+      rabbit:
+        bindings:
+          bookingEvents-in-0:
+            consumer:
+              exchange-type: topic
+              # The queue is named after the group alone: notification-booking-events (and its .dlq).
+              queue-name-group-only: true
+              binding-routing-key: booking.booking.confirmed.v1,booking.booking.expired.v1,booking.booking.cancelled.v1,booking.booking.payment-refunded.v1
+              binding-routing-key-delimiter: ","
+              auto-bind-dlq: true
+              dead-letter-queue-name: notification-booking-events.dlq
+              republish-to-dlq: true
+              requeue-rejected: false
+              # One message at a time: with a single writer the cursor follows the commit order.
+              prefetch: 1
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          # Keys are discovered from the issuer (lazily, on the first token). No default on purpose.
+          issuer-uri: ${OIDC_ISSUER_URI}
+
+server:
+  port: 8084
+  # In-flight requests finish; the event streams are closed first (StreamsShutdown), or they would hold it.
+  shutdown: graceful
+  compression:
+    # An event stream must never be compressed: a compressor buffers, and a client would see nothing.
+    enabled: false
+
+management:
+  server:
+    # Actuator on its own port, away from the public API. The local profile puts it back on the
+    # server port so it is easy to reach; the test profile gives it a random port of its own,
+    # because several cached contexts share one JVM and a fixed port would collide.
+    port: 8085
+  tracing:
+    sampling:
+      probability: 1.0
+    export:
+      otlp:
+        enabled: false
+  otlp:
+    metrics:
+      export:
+        enabled: false
+  logging:
+    export:
+      otlp:
+        enabled: false
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+  info:
+    env:
+      enabled: true
+
+info:
+  app:
+    name: ${spring.application.name}
+
+# Structured JSON logs (traceId/correlationId are added via MDC).
+logging:
+  structured:
+    format:
+      console: logstash
+
+# Tunables of the service (see NotificationProperties). Validated at startup: a bad value stops it.
+eventhub:
+  notification:
+    messaging:
+      # Below back-off-max-interval of the binding; see NotificationProperties.Messaging.
+      block-timeout: 10s
+    streams:
+      max-per-user: 5
+      resume-page-size: 500
+      live-buffer-capacity: 1000
+      heartbeat-interval: 20s
+      subscribe-within: 15s
+      retry-after: 5s

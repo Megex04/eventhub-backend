@@ -1,0 +1,52 @@
+openapi: 3.0.3
+info:
+  title: Contract with allOf, only to test the undeclared-properties check
+  version: '1'
+paths:
+  /dogs/{id}:
+    get:
+      operationId: getDog
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: A dog
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Dog' }
+  /dogs:
+    get:
+      operationId: listDogs
+      responses:
+        '200':
+          description: Dogs
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Dog' }
+components:
+  schemas:
+    Animal:
+      type: object
+      required: [id]
+      properties:
+        id: { type: string }
+    Owner:
+      type: object
+      properties:
+        email: { type: string }
+    Dog:
+      allOf:
+        - $ref: '#/components/schemas/Animal'
+        - type: object
+          properties:
+            name: { type: string }
+            owner: { $ref: '#/components/schemas/Owner' }
+            tags:
+              type: object
+              description: Free-form, anything goes
+              additionalProperties: true

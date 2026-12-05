@@ -1,0 +1,16 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/RecordNotificationService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/RecordNotificationService.java
+index 5a291e0..2fff604 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/RecordNotificationService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/RecordNotificationService.java
+@@ -59,8 +59,9 @@ public class RecordNotificationService implements RecordNotificationUseCase {
+    * publishes nothing.
+    */
+   private Mono<Result> insertAndPublish(NewNotification draft) {
+-    return repository
+-        .insertIfAbsent(draft)
++    // MUTATION: published before the row exists, with a cursor it does not have yet
++    return publishQuietly(draft.persistedWith(Long.MAX_VALUE / 2))
++        .then(repository.insertIfAbsent(draft))
+         .flatMap(stored -> publishQuietly(stored).thenReturn((Result) new Result.Recorded(stored)))
+         .switchIfEmpty(Mono.just(new Result.Duplicate()));
+   }

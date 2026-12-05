@@ -1,0 +1,16 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/RecordNotificationService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/RecordNotificationService.java
+index 5a291e0..92bdb8e 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/RecordNotificationService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/RecordNotificationService.java
+@@ -71,10 +71,6 @@ public class RecordNotificationService implements RecordNotificationUseCase {
+    * missed it recovers it from the database.
+    */
+   private Mono<Void> publishQuietly(Notification stored) {
+-    return Mono.defer(() -> broadcaster.publish(stored))
+-        .onErrorResume(error -> {
+-          failures.publishFailed(stored, error);
+-          return Mono.empty();
+-        });
++    return Mono.defer(() -> broadcaster.publish(stored)); // MUTATION: a publish failure fails the use case
+   }
+ }

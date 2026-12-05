@@ -1,0 +1,14 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java
+index 955e3f0..7b1a2e6 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java
+@@ -81,7 +81,8 @@ class BookingEventsConsumer {
+   void handle(byte[] body, int attempt) {
+     try {
+       Command command = reader.read(body);
+-      Result result = useCase.record(command).block(blockTimeout);
++      useCase.record(command).subscribe();
++      Result result = new Result.Duplicate();
+       Outcome outcome = outcomeOf(result);
+       metrics.consumed(outcome);
+       log.debug("Booking message {} of type {}: {}", command.messageId(), command.type(), outcome);

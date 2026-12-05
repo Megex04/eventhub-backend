@@ -19,8 +19,10 @@
 
   <modules>
     <module>libs/contract-testing</module>
+    <module>libs/test-support</module>
     <module>services/catalog-service</module>
     <module>services/booking-service</module>
+    <module>services/notification-service</module>
   </modules>
 
   <properties>
@@ -34,6 +36,8 @@
     <openapi-generator-maven-plugin.version>7.27.0</openapi-generator-maven-plugin.version>
     <archunit.version>1.5.1</archunit.version>
     <openapi-request-validator.version>3.0.0</openapi-request-validator.version>
+    <!-- Not in the Boot or Reactor BOM; latest release on Maven Central (checked 2026-11-27). -->
+    <blockhound.version>1.0.19.RELEASE</blockhound.version>
   </properties>
 
   <dependencyManagement>
@@ -49,6 +53,18 @@
         <groupId>com.eventhub</groupId>
         <artifactId>contract-testing</artifactId>
         <version>${project.version}</version>
+        <scope>test</scope>
+      </dependency>
+      <dependency>
+        <groupId>com.eventhub</groupId>
+        <artifactId>test-support</artifactId>
+        <version>${project.version}</version>
+        <scope>test</scope>
+      </dependency>
+      <dependency>
+        <groupId>io.projectreactor.tools</groupId>
+        <artifactId>blockhound</artifactId>
+        <version>${blockhound.version}</version>
         <scope>test</scope>
       </dependency>
       <dependency>

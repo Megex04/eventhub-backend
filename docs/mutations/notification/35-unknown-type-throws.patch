@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java
+index 955e3f0..5e4b8f3 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/messaging/BookingEventsConsumer.java
+@@ -101,7 +101,7 @@ class BookingEventsConsumer {
+     return switch (result) {
+       case Result.Recorded recorded -> Outcome.RECORDED;
+       case Result.Duplicate duplicate -> Outcome.DUPLICATE;
+-      case Result.Ignored ignored -> Outcome.IGNORED;
++      case Result.Ignored ignored -> throw new PoisonMessageException("Unknown type");
+     };
+   }
+ 

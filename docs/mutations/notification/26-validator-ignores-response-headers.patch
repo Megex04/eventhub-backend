@@ -1,0 +1,13 @@
+diff --git a/libs/contract-testing/src/main/java/com/eventhub/contracttesting/OpenApiContracts.java b/libs/contract-testing/src/main/java/com/eventhub/contracttesting/OpenApiContracts.java
+--- a/libs/contract-testing/src/main/java/com/eventhub/contracttesting/OpenApiContracts.java
++++ b/libs/contract-testing/src/main/java/com/eventhub/contracttesting/OpenApiContracts.java
+@@ -48,7 +48,8 @@
+         LevelResolver.create()
+             .withLevel("validation.request.body", Level.IGNORE)
+             .withLevel("validation.request.parameter", Level.IGNORE)
+-            .withLevel("validation.request.security", Level.IGNORE);
++            .withLevel("validation.request.security", Level.IGNORE)
++            .withLevel("validation.response.header.missing", Level.IGNORE); // MUTATION: missing response headers are ignored
+     if (ignoreUndeclaredProperties) {
+       levels
+           .withLevel("validation.schema.unevaluatedProperties", Level.IGNORE)

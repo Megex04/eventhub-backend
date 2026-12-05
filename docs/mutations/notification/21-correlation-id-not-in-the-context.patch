@@ -1,0 +1,14 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/CorrelationIdFilter.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/CorrelationIdFilter.java
+index 95332cb..98ac348 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/CorrelationIdFilter.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/CorrelationIdFilter.java
+@@ -38,8 +38,7 @@ class CorrelationIdFilter implements WebFilter {
+         fromHeader(exchange.getRequest().getHeaders().getFirst(HEADER)).orElseGet(ids::newId);
+     exchange.getResponse().getHeaders().set(HEADER, correlationId.toString());
+     return chain
+-        .filter(exchange)
+-        .contextWrite(Context.of(MdcCorrelationIdProvider.KEY, correlationId.toString()));
++        .filter(exchange); // MUTATION: the correlation id is not put in the Reactor Context
+   }
+ 
+   private static Optional<UUID> fromHeader(String value) {

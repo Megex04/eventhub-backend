@@ -1,0 +1,12 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/StreamNotificationsService.java
+@@ -118,7 +118,7 @@
+               })
+           .doOnError(this::failed)
+           .doFinally(signal -> {
+-            slot.release();
++            // MUTATION: the slot is not released when the stream ends, fails or is cancelled
+             report(reasonOf(signal));
+           });
+     }

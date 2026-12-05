@@ -3,8 +3,8 @@ package com.eventhub.booking;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.eventhub.booking.support.SharedPostgres;
-import com.eventhub.booking.support.SharedRabbit;
 import com.eventhub.booking.support.TestConsumerSettings;
+import com.eventhub.testsupport.SharedRabbit;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;

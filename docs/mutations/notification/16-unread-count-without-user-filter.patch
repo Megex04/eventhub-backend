@@ -1,0 +1,13 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
+index ff8093b..d2d3f47 100644
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/out/persistence/R2dbcNotificationRepository.java
+@@ -105,7 +105,7 @@ public class R2dbcNotificationRepository implements NotificationRepository {
+   @Override
+   public Mono<Long> countUnread(UUID userId) {
+     return client
+-        .sql("SELECT count(*) AS total FROM notification WHERE user_id = $1 AND read_at IS NULL")
++        .sql("SELECT count(*) AS total FROM notification WHERE $1::uuid IS NOT NULL AND read_at IS NULL") // MUTATION: no user filter
+         .bind(0, userId)
+         .map(row -> row.get("total", Long.class))
+         .one();

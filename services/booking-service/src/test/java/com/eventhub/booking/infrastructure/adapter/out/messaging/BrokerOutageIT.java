@@ -6,7 +6,7 @@ import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.eventhub.booking.support.SharedRabbit;
+import com.eventhub.testsupport.SharedRabbit;
 import com.jayway.jsonpath.JsonPath;
 import java.time.Duration;
 import java.util.List;

@@ -1,0 +1,12 @@
+diff --git a/libs/contract-testing/src/main/java/com/eventhub/contracttesting/ResponseConformance.java b/libs/contract-testing/src/main/java/com/eventhub/contracttesting/ResponseConformance.java
+--- a/libs/contract-testing/src/main/java/com/eventhub/contracttesting/ResponseConformance.java
++++ b/libs/contract-testing/src/main/java/com/eventhub/contracttesting/ResponseConformance.java
+@@ -69,7 +69,7 @@
+ 
+   /** The same check, and it also fails on properties of a JSON body that the schema leaves out. */
+   public ResponseConformance rejectingUndeclaredProperties() {
+-    return new ResponseConformance(name, spec, validator, undeclared, true);
++    return new ResponseConformance(name, spec, validator, undeclared, false); // MUTATION: the opt-in check does nothing
+   }
+ 
+   /**

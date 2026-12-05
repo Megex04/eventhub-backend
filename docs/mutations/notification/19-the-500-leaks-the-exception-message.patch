@@ -1,0 +1,12 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java
+--- a/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/infrastructure/adapter/in/web/ProblemExceptionHandler.java
+@@ -87,7 +87,7 @@
+               "Not acceptable",
+               "The resource cannot be served in the requested format");
+       case ResponseStatusException e -> byStatus(exchange, e.getStatusCode());
+-      default -> unexpected(exchange, error);
++      default -> problem(exchange, HttpStatus.INTERNAL_SERVER_ERROR, "internal-error", "Internal server error", String.valueOf(error.getMessage())); // MUTATION: the message of the exception leaks
+     };
+   }
+ 

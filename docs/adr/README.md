@@ -1,0 +1,21 @@
+# Decisiones de arquitectura (ADR)
+
+Formato MADR corto: contexto, decision, consecuencias. Una decision aceptada se **enmienda con una nueva seccion fechada o con un
+ADR nuevo**; no se reescribe para que parezca que siempre fue asi.
+
+| ADR | Decision | Alcance | Estado |
+|---|---|---|---|
+| [0001](0001-hexagonal-and-outbox.md) | Arquitectura hexagonal y outbox transaccional | catalog (patron repetido en booking y notification) | aceptada |
+| [0002](0002-spring-boot-4.md) | Spring Boot 4.2, Spring Framework 7 y Jackson 3 como base del stack | todos | aceptada |
+| [0003](0003-event-bootstrap-and-replay.md) | Bootstrap y reemision de `EventPublished` | catalog | implementada |
+| [0004](0004-event-versioning.md) | Version de un evento y concurrencia optimista | catalog | aceptada |
+| [0005](0005-inventory-as-local-projection.md) | Inventario como proyeccion local con `UPDATE` condicional y `CHECK` | booking | aceptada |
+| [0006](0006-payment-saga.md) | Mini-saga de pago y reembolso; se cobra fuera de la transaccion | booking | aceptada |
+| [0007](0007-outbox-replicated-and-test-support.md) | Outbox replicado, `libs/contract-testing` y soporte de test compartido | catalog, booking, notification | aceptada |
+| [0008](0008-consuming-catalog-events.md) | Consumo de eventos de catalog | booking | aceptada |
+| [0009](0009-notification-cursor-and-single-writer.md) | Cursor de notificaciones, escritor unico y reanudacion sin huecos | notification | aceptada y verificada |
+| [0010](0010-imperative-consumer-with-bounded-block.md) | Consumidor imperativo con `block(timeout)` acotado, DLQ y arranque con el broker degradado | notification | aceptada y verificada; **2 asuntos abiertos** |
+| [0011](0011-stream-token-expiry-and-reconnection.md) | Stream SSE: caducidad del token, reconexion, orden de apagado y limite de una instancia | notification | aceptada; el escalado a varias instancias **no esta decidido** |
+
+Los ADR 0009 a 0011 forman una cadena: el cursor y el escritor unico (0009) son lo que hace correcta la reanudacion del
+stream (0011) y lo que obliga a que el consumidor tenga `concurrency 1` (0010).

@@ -1,0 +1,24 @@
+diff --git a/services/notification-service/src/main/java/com/eventhub/notification/application/service/ListNotificationsService.java b/services/notification-service/src/main/java/com/eventhub/notification/application/service/ListNotificationsService.java
+--- a/services/notification-service/src/main/java/com/eventhub/notification/application/service/ListNotificationsService.java
++++ b/services/notification-service/src/main/java/com/eventhub/notification/application/service/ListNotificationsService.java
+@@ -26,7 +26,7 @@
+     if (query.page() < 0) {
+       throw new InvalidValueException("page", "page must not be negative");
+     }
+-    if (query.size() < 1 || query.size() > MAX_SIZE) {
++    if (query.size() < 1) { // MUTATION: no maximum for size
+       throw new InvalidValueException("size", "size must be between 1 and " + MAX_SIZE);
+     }
+   }
+diff --git a/contracts/openapi/notification-api.yaml b/contracts/openapi/notification-api.yaml
+--- a/contracts/openapi/notification-api.yaml
++++ b/contracts/openapi/notification-api.yaml
+@@ -61,7 +61,7 @@
+           schema: { type: integer, minimum: 0, default: 0 }
+         - name: size
+           in: query
+-          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
++          schema: { type: integer, minimum: 1, default: 20 }
+       responses:
+         '200':
+           description: Pagina de notificaciones del usuario autenticado
