@@ -6,6 +6,8 @@
 #
 #   docs/smoke/smoke.sh              # builds nothing: run `./mvnw -DskipTests package` first
 #   SMOKE_KEEP_UP=1 docs/smoke/smoke.sh   # leave the services running afterwards
+#   SMOKE_TARGET=compose docs/smoke/smoke.sh   # the three services as IMAGES, from docker-compose.full.yml
+#                                              # (scripts/build-images.sh first); step 9 is `docker stop` timed
 #
 # It stops at the first step that fails and says which one; it never retries a failed step or
 # works around it. The transcript goes to docs/smoke/transcripts/. No fixed sleeps: every wait is a
@@ -31,6 +33,8 @@ TRANSCRIPT="$HERE/transcripts/smoke-$STAMP.txt"
 redact() { sed -u -E 's/Bearer [A-Za-z0-9._~+\/=-]+/Bearer ***/g; s/eyJ[A-Za-z0-9._-]{20,}/***/g'; }
 exec > >(redact | tee "$TRANSCRIPT") 2>&1
 
+TARGET="${SMOKE_TARGET:-jars}"
+FULL=(docker compose -f docker-compose.full.yml)
 KEYCLOAK="http://localhost:8080"
 REALM_URL="$KEYCLOAK/realms/eventhub"
 CATALOG="http://localhost:8081"
@@ -53,6 +57,7 @@ fail() {
 
 cleanup() {
   rmdir "$LOCK" 2>/dev/null
+  [ "$TARGET" = compose ] && [ "${SMOKE_KEEP_UP:-0}" != "1" ] && "${FULL[@]}" down -v >/dev/null 2>&1
   [ -n "${WSL_SH:-}" ] && [ "${SMOKE_KEEP_UP:-0}" != "1" ] && MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu -e bash "$WSL_SH" kill "$WSL_LOG" >/dev/null 2>&1
   [ -n "$SSE_PID" ] && kill "$SSE_PID" 2>/dev/null
   if [ "${SMOKE_KEEP_UP:-0}" != "1" ]; then
@@ -84,39 +89,51 @@ token() {
     json "d['access_token']"
 }
 
-# ---- 0. infrastructure ----
-say "0. Infrastructure (docker compose)"
-docker compose up -d >/dev/null 2>&1 || fail "docker compose up"
-until_ok "keycloak realm is served" 120 curl -sf "$REALM_URL/.well-known/openid-configuration"
-until_ok "rabbitmq answers" 60 docker compose exec -T rabbitmq rabbitmq-diagnostics -q ping
-until_ok "postgres answers" 60 docker compose exec -T postgres pg_isready -U eventhub
+# ---- 0/1. infrastructure and services ----
+if [ "$TARGET" = compose ]; then
+  say "0/1. Stack from images (docker-compose.full.yml)"
+  for img in catalog booking notification; do
+    docker image inspect "eventhub-$img:${IMAGE_TAG:-local}" >/dev/null 2>&1 || fail "image eventhub-$img:${IMAGE_TAG:-local} missing (scripts/build-images.sh)"
+  done
+  "${FULL[@]}" up -d --wait >/dev/null 2>&1 || fail "docker compose up --wait (see: ${FULL[*]} ps)"
+  ok "all containers healthy"
+  "${FULL[@]}" ps --format 'table {{.Service}}	{{.Status}}' | sed 's/^/   | /'
+else
+  # ---- 0. infrastructure ----
+  say "0. Infrastructure (docker compose)"
+  docker compose up -d >/dev/null 2>&1 || fail "docker compose up"
+  until_ok "keycloak realm is served" 120 curl -sf "$REALM_URL/.well-known/openid-configuration"
+  until_ok "rabbitmq answers" 60 docker compose exec -T rabbitmq rabbitmq-diagnostics -q ping
+  until_ok "postgres answers" 60 docker compose exec -T postgres pg_isready -U eventhub
 
-# ---- 1. the three services ----
-start_service() {
-  local name="$1" port="$2"
-  local jar
-  jar="$(cygpath -w "$ROOT/services/$name/target/$name-0.1.0-SNAPSHOT.jar")"
-  local pid pidfile="$RUN/$name.pid"
-  rm -f "$pidfile"
-  powershell.exe -NoProfile -File "$(cygpath -w "$HERE/start-service.ps1")"     -Jar "$jar" -Log "$(cygpath -w "$RUN/$name.log")" -PidFile "$(cygpath -w "$pidfile")" >/dev/null
-  pid="$(tr -d '\r\n ' <"$pidfile" 2>/dev/null)"
-  case "$pid" in ''|*[!0-9]*) fail "start $name (no valid pid: '$pid')" ;; esac
-  PIDS+=("$pid")
-  eval "PID_${name//-/_}=$pid"
-  ok "$name started (pid $pid)"
-  until_ok "$name is ready" 120 curl -sf "http://localhost:$port/actuator/health/readiness"
-}
+  # ---- 1. the three services ----
+  start_service() {
+    local name="$1" port="$2"
+    local jar
+    jar="$(cygpath -w "$ROOT/services/$name/target/$name-0.1.0-SNAPSHOT.jar")"
+    local pid pidfile="$RUN/$name.pid"
+    rm -f "$pidfile"
+    powershell.exe -NoProfile -File "$(cygpath -w "$HERE/start-service.ps1")"     -Jar "$jar" -Log "$(cygpath -w "$RUN/$name.log")" -PidFile "$(cygpath -w "$pidfile")" >/dev/null
+    pid="$(tr -d '\r\n ' <"$pidfile" 2>/dev/null)"
+    case "$pid" in ''|*[!0-9]*) fail "start $name (no valid pid: '$pid')" ;; esac
+    PIDS+=("$pid")
+    eval "PID_${name//-/_}=$pid"
+    ok "$name started (pid $pid)"
+    until_ok "$name is ready" 120 curl -sf "http://localhost:$port/actuator/health/readiness"
+  }
 
-say "1. Services"
-for port in 8081 8082 8084; do
-  curl -s -o /dev/null --max-time 2 "http://localhost:$port/actuator/health"     && fail "port $port is already served by something else: stop it first"
-done
-for name in catalog-service booking-service notification-service; do
-  [ -f "services/$name/target/$name-0.1.0-SNAPSHOT.jar" ] || fail "jar of $name missing (./mvnw -DskipTests package)"
-done
-start_service catalog-service 8081
-start_service booking-service 8082
-start_service notification-service 8084
+  say "1. Services"
+  for port in 8081 8082 8084; do
+    curl -s -o /dev/null --max-time 2 "http://localhost:$port/actuator/health"     && fail "port $port is already served by something else: stop it first"
+  done
+  for name in catalog-service booking-service notification-service; do
+    [ -f "services/$name/target/$name-0.1.0-SNAPSHOT.jar" ] || fail "jar of $name missing (./mvnw -DskipTests package)"
+  done
+  start_service catalog-service 8081
+  start_service booking-service 8082
+  start_service notification-service 8084
+
+fi
 
 # ---- 2. tokens ----
 say "2. Tokens from Keycloak"
@@ -227,7 +244,39 @@ OTHER_UNREAD="$(curl -sf -H "Authorization: Bearer $OTHER_TOKEN" "$NOTIFICATION/
 echo "$(curl -sf -H "Authorization: Bearer $OTHER_TOKEN" "$NOTIFICATION/api/v1/notifications?page=0&size=50")" | grep -q "$BOOKING_ID"   && fail "another user sees this booking's notification"
 ok "another user does not see it (isolation); customer2 has $OTHER_UNREAD unread of its own"
 
-# ---- 9. shutdown with the stream open (real SIGTERM, under WSL) ----
+# ---- 9. shutdown with the stream open ----
+if [ "$TARGET" = compose ]; then
+  say "8b. Memory of the containers (docker stats, after the purchase flow)"
+  docker stats --no-stream --format '   {{.Name}}: {{.MemUsage}} ({{.MemPerc}})' $("${FULL[@]}" ps -q)
+  say "9. docker stop with a stream still open (limit 10 s)"
+  [ -n "$SSE_PID" ] && kill "$SSE_PID" 2>/dev/null
+  wait "$SSE_PID" 2>/dev/null
+  SSE_PID=""
+  SHUT_TOKEN="$(token customer1 customer1_dev)" || fail "token for the shutdown stream"
+  curl -sN -H "Authorization: Bearer $SHUT_TOKEN" -H "Accept: text/event-stream" "$NOTIFICATION/api/v1/notifications/stream" >"$RUN/sse-shutdown.out" 2>"$RUN/sse-shutdown.err" &
+  SSE_PID=$!
+  until_ok "the stream is open on the container" 20 grep -q "stream open" "$RUN/sse-shutdown.out"
+  start=$(date +%s.%N)
+  docker stop -t 30 "$("${FULL[@]}" ps -q notification)" >/dev/null || fail "docker stop"
+  elapsed=$(python -c "print(round($(date +%s.%N) - $start, 1))")
+  echo "   docker stop took ${elapsed} s"
+  python -c "import sys; sys.exit(0 if $elapsed < 10 else 1)" || fail "notification did not stop within 10 s (${elapsed} s)"
+  ok "the container stopped within the limit (10 s)"
+  wait "$SSE_PID"
+  SSE_RC=$?
+  SSE_PID=""
+  echo "   curl -N exit code: $SSE_RC (0 = the server ended the response cleanly; 18 or 56 = it was cut)"
+  [ "$SSE_RC" = "0" ] || fail "the stream did not end cleanly (curl exit $SSE_RC): $(cat "$RUN/sse-shutdown.err")"
+  ok "the stream ended cleanly"
+  echo "   exit code of the container: $(docker inspect -f '{{.State.ExitCode}}' "$("${FULL[@]}" ps -aq notification)") (143 = 128+15: the JVM ended on SIGTERM after its shutdown hooks; 137 would be SIGKILL)"
+  echo "   --- shutdown lines of the log ---"
+  "${FULL[@]}" logs notification 2>&1 | grep -iE "graceful|Commencing|shutdown|Stopping" | tail -8 | cut -c1-240 | sed 's/^/   | /'
+  say "SMOKE PASSED (compose)"
+  echo "transcript: $TRANSCRIPT"
+  exit 0
+fi
+
+# ---- 9 (jars). real SIGTERM, under WSL ----
 if ! wsl.exe -d Ubuntu -e bash -c 'test -x "$HOME/eventhub-jre/bin/java"' >/dev/null 2>&1; then
   say "9. SKIPPED: no WSL (Ubuntu) with a JRE in ~/eventhub-jre; see docs/smoke/README.md"
   say "SMOKE PASSED (steps 1-8; step 9 skipped)"

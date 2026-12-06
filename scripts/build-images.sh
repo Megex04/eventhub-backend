@@ -22,6 +22,6 @@ for svc in "${services[@]}"; do
     --build-arg "IMAGE_REVISION=${revision}" \
     --build-arg "IMAGE_VERSION=${version}" \
     --build-arg "IMAGE_CREATED=${created}" \
-    -t "eventhub-${svc}:dev" \
+    -t "eventhub-${svc}:${IMAGE_TAG:-local}" \
     "services/${svc}-service"
 done
