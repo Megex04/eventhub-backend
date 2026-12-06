@@ -1,0 +1,38 @@
+# Packages the jar already built and verified by Maven (build once, package later): no compilation here.
+# Build context is services/catalog-service; see scripts/build-images.sh.
+# Pinned by digest (multi-arch index of eclipse-temurin:21-jre); Dependabot keeps it current.
+ARG JAVA_IMAGE=eclipse-temurin:21-jre@sha256:6685f53f44eb3e4878625c6995e05384066e9d400df2eb18fcc7888740492ec7
+
+FROM ${JAVA_IMAGE} AS extract
+WORKDIR /build
+ARG JAR_FILE
+COPY ${JAR_FILE} application.jar
+RUN java -Djarmode=tools -jar application.jar extract --layers --destination extracted
+
+FROM ${JAVA_IMAGE}
+ARG IMAGE_SOURCE=""
+ARG IMAGE_REVISION=""
+ARG IMAGE_VERSION=""
+ARG IMAGE_CREATED=""
+LABEL org.opencontainers.image.title="catalog-service" \
+      org.opencontainers.image.source="${IMAGE_SOURCE}" \
+      org.opencontainers.image.revision="${IMAGE_REVISION}" \
+      org.opencontainers.image.version="${IMAGE_VERSION}" \
+      org.opencontainers.image.created="${IMAGE_CREATED}"
+
+# Fixed uid/gid so volume and Kubernetes-style securityContext rules stay predictable.
+RUN groupadd --system --gid 10001 app \
+ && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app
+WORKDIR /application
+
+# Layers from `list-layers`, least to most volatile, so a code change only rewrites the last one.
+COPY --from=extract --chown=10001:10001 /build/extracted/dependencies/ ./
+COPY --from=extract --chown=10001:10001 /build/extracted/spring-boot-loader/ ./
+COPY --from=extract --chown=10001:10001 /build/extracted/snapshot-dependencies/ ./
+COPY --from=extract --chown=10001:10001 /build/extracted/application/ ./
+
+USER 10001:10001
+ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
+EXPOSE 8081
+# Exec form: the JVM is PID 1 and receives SIGTERM for the graceful shutdown.
+ENTRYPOINT ["java", "-jar", "application.jar"]
