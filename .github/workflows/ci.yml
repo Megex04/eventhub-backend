@@ -163,7 +163,9 @@ jobs:
         run: actionlint -color
 
       # Warnings and errors fail the job; info and style notes of the older scripts do not (policy in docs/ci/README.md).
+      # Runs even if actionlint failed, so one run reports both.
       - name: ShellCheck
+        if: ${{ !cancelled() }}
         run: git ls-files -z '*.sh' | xargs -0 shellcheck -x --severity=warning
 
   images:
@@ -300,7 +302,7 @@ jobs:
           docker compose -f docker-compose.full.yml ps -a > e2e-diagnostics/ps.txt || true
           docker compose -f docker-compose.full.yml logs --no-color --timestamps > e2e-diagnostics/compose.log || true
           docker stats --no-stream -a > e2e-diagnostics/stats.txt || true
-          cp -r docs/smoke/transcripts e2e-diagnostics/ || true
+          cp -R docs/smoke/transcripts e2e-diagnostics/ || true
 
       - name: Refuse to upload diagnostics that contain a token
         id: jwt-scan-diagnostics
