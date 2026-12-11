@@ -1,0 +1,17 @@
+# Mutaciones del CI (el CI debe poder fallar)
+
+Un job que nunca ha estado en rojo no demuestra nada. Cada mutacion se aplica en una **rama desechable** (`ci-mutation/<n>`) abierta como PR contra `main`, se confirma que el job
+indicado falla por la razon esperada y se descarta la rama. Los resultados se anotan en la columna final cuando se ejecutan.
+
+| # | Mutacion | Job que debe fallar | Razon esperada | Resultado |
+|---|---|---|---|---|
+| 1 | Un test existente con `assertThat(...).isEqualTo(<valor equivocado>)` | `verify` | fallo de un test en surefire | pendiente |
+| 2 | Quitar un espacio de sangria en un `.java` (violacion de Spotless) | `verify` | `spotless:check` | pendiente |
+| 3 | Romper el YAML de `contracts/openapi/catalog-api.yaml` (por ejemplo, un `$ref` a un esquema inexistente) | `contracts` | `openapi-spec-validator` | pendiente |
+| 3b | Editar a mano un esquema de `contracts/events/` sin regenerar (o crear un fichero nuevo en esa carpeta) | `contracts` | `git diff --exit-code` / `git status --porcelain` | pendiente |
+| 4 | `USER root` al final de `services/catalog-service/Dockerfile` | `images` | `check-image.sh`: `image runs as root` | pendiente |
+| 5 | Un `run:` con `${{ github.event.pull_request.title }}` interpolado, o una clave desconocida en el workflow | `lint-workflows` | `actionlint` | pendiente |
+| 6 | Quitar el `exit 1` que acompana al `cd "$(dirname "$0")/.."` de un script `.sh` (SC2164, nivel warning) | `lint-workflows` | `shellcheck` | pendiente |
+| 7 | Cambiar el puerto `jwk-set-uri` del compose a uno inexistente | `e2e` | `iss-check.sh` o el humo | pendiente |
+
+Importante: la mutacion 1 (y la prueba final de D6) tambien comprueba que, con el ruleset activo, **el merge queda bloqueado** por la comprobacion requerida.
