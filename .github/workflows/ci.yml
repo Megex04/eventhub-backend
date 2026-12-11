@@ -1,0 +1,327 @@
+name: CI
+
+# Required checks of `main` (ruleset): verify, contracts, images, lint-workflows, e2e. Job names are part of that
+# contract: renaming one detaches it from the ruleset. No path filters on purpose: a skipped required check would
+# be reported as passed. See docs/ci/README.md.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# `shell: bash` on Linux runs `bash -eo pipefail`: a failure in the middle of a pipe is not swallowed.
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      # Spotless, unit and integration tests (Testcontainers on the runner's Docker), JaCoCo gates and ArchUnit.
+      - name: Maven verify
+        run: ./mvnw -B -ntp clean verify
+
+      - name: Test and coverage summary
+        if: always()
+        run: python3 scripts/ci/summary.py >> "$GITHUB_STEP_SUMMARY"
+
+      # Stage the jars under their repository paths: the artifact root is then the repository root, whatever
+      # the layout of the three modules is.
+      - name: Stage the verified jars
+        run: |
+          mkdir jars-staging
+          find services -path '*/target/*-service-*.jar' ! -name '*-sources.jar' ! -name '*-tests.jar' -exec cp --parents {} jars-staging/ \;
+          find jars-staging -name '*.jar' | sort
+          test "$(find jars-staging -name '*.jar' | wc -l)" -eq 3
+
+      - name: Upload the verified jars
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: service-jars
+          path: jars-staging/
+          retention-days: 1
+          if-no-files-found: error
+
+      # Test reports of a failing run can contain request dumps: never publish anything that looks like a JWT.
+      - name: Refuse to upload reports that contain a token
+        id: jwt-scan-reports
+        if: failure()
+        run: |
+          hits=$(find . -type d \( -path '*/target/surefire-reports' -o -path '*/target/failsafe-reports' \
+            -o -path '*/target/site/jacoco' \) -prune -exec grep -rIlE 'eyJ[A-Za-z0-9_-]{10,}' {} + || true)
+          if [ -n "$hits" ]; then
+            echo "::error::These files look like they contain a JWT and will not be uploaded:"
+            echo "$hits"
+            exit 1
+          fi
+
+      - name: Upload test and coverage reports on failure
+        if: failure() && steps.jwt-scan-reports.outcome != 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verify-reports
+          path: |
+            **/target/surefire-reports/
+            **/target/failsafe-reports/
+            **/target/site/jacoco/
+          retention-days: 7
+          if-no-files-found: ignore
+
+  contracts:
+    name: contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: scripts/ci/requirements-ci.txt
+
+      - name: Install the pinned tools
+        run: |
+          pip install -r scripts/ci/requirements-ci.txt
+          pip check
+
+      - name: OpenAPI documents are valid
+        run: |
+          for spec in contracts/openapi/*.yaml; do
+            openapi-spec-validator "$spec"
+          done
+
+      - name: Event schemas are valid JSON Schema (2020-12)
+        run: check-jsonschema --check-metaschema contracts/events/*.schema.json
+
+      # The committed schemas are the source of truth; the generator is only authoring help, so running it must be a no-op.
+      - name: gen_events.py leaves the schemas untouched
+        run: |
+          python3 contracts/gen_events.py
+          git diff --exit-code -- contracts/events
+          untracked=$(git status --porcelain -- contracts/events)
+          if [ -n "$untracked" ]; then
+            echo "::error::gen_events.py produced files that are not committed:"
+            echo "$untracked"
+            exit 1
+          fi
+
+  lint-workflows:
+    name: lint-workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # Versions and sha256 of the release assets. actionlint's checksum is the one in its published
+      # actionlint_<v>_checksums.txt. ShellCheck publishes no checksum file: its value is the `digest` GitHub
+      # computed for the release asset, and it was compared with a local download.
+      ACTIONLINT_VERSION: "1.7.12"
+      ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+      SHELLCHECK_VERSION: "0.12.0"
+      SHELLCHECK_SHA256: 28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install ShellCheck and actionlint (pinned, checksum verified)
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          curl -fsSL -o "$RUNNER_TEMP/shellcheck.tar.xz" \
+            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          echo "${SHELLCHECK_SHA256}  ${RUNNER_TEMP}/shellcheck.tar.xz" | sha256sum --check --strict
+          tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" -C "$RUNNER_TEMP/tools" --strip-components=1 "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  ${RUNNER_TEMP}/actionlint.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP/tools" actionlint
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      # actionlint also runs ShellCheck over the `run:` blocks because it finds `shellcheck` on PATH.
+      - name: actionlint
+        run: actionlint -color
+
+      # Warnings and errors fail the job; info and style notes of the older scripts do not (policy in docs/ci/README.md).
+      - name: ShellCheck
+        run: git ls-files -z '*.sh' | xargs -0 shellcheck -x --severity=warning
+
+  images:
+    name: images
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      SKIP_MAVEN: "1"
+      IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the verified jars
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: service-jars
+          path: .
+
+      - name: The jars are where build-images.sh looks for them
+        run: |
+          find services -path '*/target/*-service-*.jar' -ls
+          test "$(find services -path '*/target/*-service-*.jar' ! -name '*-sources.jar' ! -name '*-tests.jar' | wc -l)" -eq 3
+
+      # Packaging only: the jars come from `verify`, nothing is compiled here.
+      - name: Build the three images
+        run: scripts/build-images.sh
+
+      # The start-up check needs Postgres and RabbitMQ and runs in `e2e`; here only the static rules.
+      - name: Static image checks
+        env:
+          SKIP_RUNTIME: "1"
+        run: |
+          for service in catalog booking notification; do
+            scripts/images/check-image.sh "eventhub-${service}:local"
+          done
+
+  e2e:
+    name: e2e
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SKIP_MAVEN: "1"
+      IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
+      # The compose is left up after the smoke so that a failure can still be diagnosed; the last step tears it down.
+      SMOKE_KEEP_UP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # smoke.sh parses JSON with `python`, which the bare runner image does not provide as a command.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Download the verified jars
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: service-jars
+          path: .
+
+      - name: The jars are where build-images.sh looks for them
+        run: |
+          find services -path '*/target/*-service-*.jar' -ls
+          test "$(find services -path '*/target/*-service-*.jar' ! -name '*-sources.jar' ! -name '*-tests.jar' | wc -l)" -eq 3
+
+      - name: Build the three images
+        run: scripts/build-images.sh
+
+      # One retry, for the network only (a registry hiccup or a Docker Hub rate limit); never for tests.
+      # If Docker Hub limits keep biting, point the daemon at a mirror (docs/ci/README.md).
+      - name: Pull the infrastructure images (pinned by digest)
+        run: |
+          pull() { docker compose -f docker-compose.full.yml pull postgres rabbitmq keycloak; }
+          pull || { echo "::warning::docker pull failed; retrying once"; sleep 15; pull; }
+
+      - name: Start-up check of the three images
+        run: |
+          for service in catalog booking notification; do
+            scripts/images/check-image.sh "eventhub-${service}:local"
+          done
+
+      # Step-level timeouts on purpose: a hang must be a step FAILURE (which runs the diagnostics), because
+      # `failure()` does not run when the whole job is cancelled by its own timeout.
+      - name: Start the full stack
+        timeout-minutes: 8
+        run: docker compose -f docker-compose.full.yml up -d --wait --wait-timeout 300
+
+      - name: Issuer validation (token from outside 200, from inside the network 401)
+        timeout-minutes: 3
+        run: docs/smoke/iss-check.sh
+
+      - name: End-to-end smoke (SMOKE_TARGET=compose)
+        id: smoke
+        timeout-minutes: 10
+        env:
+          SMOKE_TARGET: compose
+        run: |
+          touch "$RUNNER_TEMP/smoke-started"
+          started=$SECONDS
+          docs/smoke/smoke.sh
+          echo "smoke_seconds=$((SECONDS - started))" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke summary
+        if: always()
+        env:
+          SMOKE_SECONDS: ${{ steps.smoke.outputs.smoke_seconds }}
+        run: |
+          {
+            echo "## e2e"
+            echo "Smoke duration: ${SMOKE_SECONDS:-n/a} s"
+            echo '```'
+            # Only a transcript written after the marker is from this run: older ones are versioned in the repository.
+            latest=""
+            if [ -f "$RUNNER_TEMP/smoke-started" ]; then
+              latest=$(find docs/smoke/transcripts -name 'smoke-*.txt' -newer "$RUNNER_TEMP/smoke-started" -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
+            fi
+            if [ -n "$latest" ]; then
+              grep -hE "docker stop took|latency:|MiB /" "$latest" || true
+            else
+              echo "no transcript for this run"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect diagnostics on failure
+        if: failure()
+        run: |
+          mkdir -p e2e-diagnostics
+          docker compose -f docker-compose.full.yml ps -a > e2e-diagnostics/ps.txt || true
+          docker compose -f docker-compose.full.yml logs --no-color --timestamps > e2e-diagnostics/compose.log || true
+          docker stats --no-stream -a > e2e-diagnostics/stats.txt || true
+          cp -r docs/smoke/transcripts e2e-diagnostics/ || true
+
+      - name: Refuse to upload diagnostics that contain a token
+        id: jwt-scan-diagnostics
+        if: failure()
+        run: |
+          hits=$(grep -rIlE 'eyJ[A-Za-z0-9_-]{10,}' e2e-diagnostics || true)
+          if [ -n "$hits" ]; then
+            echo "::error::These files look like they contain a JWT and will not be uploaded:"
+            echo "$hits"
+            exit 1
+          fi
+
+      - name: Upload diagnostics on failure
+        if: failure() && steps.jwt-scan-diagnostics.outcome != 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-diagnostics
+          path: e2e-diagnostics/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Tear down the stack
+        if: always()
+        run: docker compose -f docker-compose.full.yml down -v

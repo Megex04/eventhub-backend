@@ -10,7 +10,7 @@
 # your changes).
 set -uo pipefail
 
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 REPORTS=services/booking-service/target
 
 if [ -n "$(git status --porcelain --untracked-files=no)" ]; then
@@ -47,7 +47,7 @@ for patch in docs/mutations/${1:-}*.patch; do
   log=$(./mvnw -pl services/booking-service -am verify \
         -Dmaven.test.failure.ignore=true -Dspotless.check.skip=true -Djacoco.skip=true 2>&1)
 
-  if echo "$log" | grep -q "COMPILATION ERROR"; then
+  if grep -q "COMPILATION ERROR" <<<"$log"; then
     echo "| $name | does not compile | |"
     survivors=$((survivors + 1))
   else

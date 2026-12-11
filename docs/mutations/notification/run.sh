@@ -18,7 +18,7 @@
 # working tree: it refuses to start otherwise, so it can never swallow your changes.
 set -uo pipefail
 
-cd "$(dirname "$0")/../../.."
+cd "$(dirname "$0")/../../.." || exit 1
 
 if [ "${1:-}" = "--check" ]; then
   broken=0
@@ -98,10 +98,10 @@ for patch in docs/mutations/notification/${1:-}*.patch; do
         -Dmaven.test.failure.ignore=true -Dspotless.check.skip=true -Djacoco.skip=true 2>&1)
   status=$?
 
-  if [ "$status" -eq 124 ] || [ "$status" -eq 137 ] || echo "$log" | grep -q "There was a timeout or other error in the fork"; then
+  if [ "$status" -eq 124 ] || [ "$status" -eq 137 ] || grep -q "There was a timeout or other error in the fork" <<<"$log"; then
     echo "| $name | CUELGUE | the measurement exceeded its time limit: follow it up, and look for java processes left behind |"
     survivors=$((survivors + 1))
-  elif echo "$log" | grep -q "COMPILATION ERROR"; then
+  elif grep -q "COMPILATION ERROR" <<<"$log"; then
     echo "| $name | does not compile | |"
     survivors=$((survivors + 1))
   else

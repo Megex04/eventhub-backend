@@ -1,0 +1,32 @@
+# Python tools of the CI job `contracts`: direct dependencies plus their resolved transitive set, all pinned.
+# Dependabot (ecosystem pip, directory /scripts/ci) proposes updates; regenerate with: pip install the two
+# direct ones in a clean venv and `pip freeze`. Direct: openapi-spec-validator, check-jsonschema.
+PyYAML==6.0.4
+annotated-types==0.8.0
+attrs==26.1.0
+certifi==2026.11.20
+charset-normalizer==3.5.3
+check-jsonschema==0.40.0
+click==8.5.1
+idna==3.21
+jsonschema-path==0.5.0
+jsonschema-specifications==2025.9.1
+jsonschema==4.26.0
+lazy-object-proxy==1.13.0
+openapi-schema-validator==0.9.0
+openapi-spec-validator==0.9.0
+pathable==0.6.0
+pydantic-settings==2.16.4
+pydantic==2.14.4
+pydantic_core==2.50.5
+python-dotenv==1.2.4
+referencing==0.37.0
+regress==2026.9.1
+requests==2.34.2
+rfc3339-validator==0.1.4
+rpds-py==2026.9.1
+ruamel.yaml==0.19.1
+six==1.17.0
+typing-inspection==0.4.5
+typing_extensions==4.16.0
+urllib3==2.8.0

@@ -1,0 +1,145 @@
+# Full stack from the container images (local development and the container smoke test only).
+# Independent of docker-compose.yml: own project name, containers and volumes, no clash with it.
+#   scripts/build-images.sh && docker compose -f docker-compose.full.yml up -d --wait
+# Credentials are development defaults, overridable through `.env` (see .env.example); never reuse them.
+# Memory limits are measured, not guessed: see docs/smoke/README.md ("Memoria").
+name: eventhub-full
+
+x-service-env: &service-env
+  DB_USER: ${POSTGRES_USER:-eventhub}
+  DB_PASSWORD: ${POSTGRES_PASSWORD:-eventhub_dev}
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_USER: ${RABBITMQ_DEFAULT_USER:-eventhub}
+  RABBITMQ_PASSWORD: ${RABBITMQ_DEFAULT_PASS:-eventhub_dev}
+  # The token `iss` is the URL the client used to reach Keycloak (localhost:8080 from the host), so the
+  # issuer is the EXTERNAL one; the signing keys are fetched over the compose network.
+  OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-http://localhost:8080/realms/eventhub}
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/eventhub/protocol/openid-connect/certs
+
+services:
+  postgres:
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+    restart: "no"
+    mem_limit: ${MEM_POSTGRES:-256m}
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-eventhub}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eventhub_dev}
+      POSTGRES_DB: catalog
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./docker/postgres/init-booking.sql:/docker-entrypoint-initdb.d/init-booking.sql:ro
+      - ./docker/postgres/init-notification.sql:/docker-entrypoint-initdb.d/init-notification.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d catalog"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4@sha256:081a2fa04e33290157429b45fd6ec58ac4ed4007d7851fdc33d9d18f626699d7
+    restart: "no"
+    mem_limit: ${MEM_RABBITMQ:-512m}
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:-eventhub}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:-eventhub_dev}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+    restart: "no"
+    mem_limit: ${MEM_KEYCLOAK:-1g}
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KEYCLOAK_ADMIN:-admin}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin_dev}
+      KC_HTTP_PORT: 8080
+      KC_HEALTH_ENABLED: "true"
+    ports:
+      - "${KEYCLOAK_PORT:-8080}:8080"
+    volumes:
+      - ./docker/keycloak/eventhub-realm.json:/opt/keycloak/data/import/eventhub-realm.json:ro
+    healthcheck:
+      # No curl in the Keycloak image; the management port (9000) answers a raw HTTP request.
+      test:
+        - "CMD-SHELL"
+        - "exec 3<>/dev/tcp/127.0.0.1/9000 && printf 'GET /health/ready HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n' >&3 && grep -q '\"status\": \"UP\"' <&3"
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+
+  notification:
+    image: eventhub-notification:${IMAGE_TAG:-local}
+    restart: "no"
+    mem_limit: ${MEM_NOTIFICATION:-576m}
+    environment:
+      <<: *service-env
+      DB_URL: jdbc:postgresql://postgres:5432/notification
+      R2DBC_URL: r2dbc:postgresql://postgres:5432/notification
+    ports:
+      - "${NOTIFICATION_PORT:-8084}:8084"
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8085/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  booking:
+    image: eventhub-booking:${IMAGE_TAG:-local}
+    restart: "no"
+    mem_limit: ${MEM_BOOKING:-640m}
+    environment:
+      <<: *service-env
+      DB_URL: jdbc:postgresql://postgres:5432/booking
+      # Without a real payment gateway only local, dev and test profiles start (simulated gateway).
+      SPRING_PROFILES_ACTIVE: dev
+    ports:
+      - "${BOOKING_PORT:-8082}:8082"
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8083/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  catalog:
+    image: eventhub-catalog:${IMAGE_TAG:-local}
+    restart: "no"
+    mem_limit: ${MEM_CATALOG:-640m}
+    environment:
+      <<: *service-env
+      DB_URL: jdbc:postgresql://postgres:5432/catalog
+    ports:
+      - "${CATALOG_PORT:-8081}:8081"
+    # Consumers declare their queues at startup and earlier events are not resent: start them first.
+    depends_on:
+      postgres: {condition: service_healthy}
+      rabbitmq: {condition: service_healthy}
+      keycloak: {condition: service_healthy}
+      booking: {condition: service_healthy}
+      notification: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

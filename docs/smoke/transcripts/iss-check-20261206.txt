@@ -1,0 +1,6 @@
+iss of the outside token: http://localhost:8080/realms/eventhub
+ok:   outside token on notification -> HTTP 200
+ok:   no token on notification -> HTTP 401
+iss of the inside token:  http://keycloak:8080/realms/eventhub
+ok:   inside token on notification -> HTTP 401
+ISS CHECK PASSED

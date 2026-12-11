@@ -57,3 +57,38 @@ SMOKE_KEEP_UP=1 docs/smoke/smoke.sh # los deja arrancados
 - `transcripts/` guarda una transcripcion de referencia de una ejecucion buena.
 - Windows: los servicios se arrancan con `start-service.ps1` (consola oculta propia) y se paran con
   `taskkill`. El apagado ordenado se prueba solo en el paso 9.
+
+## Contra contenedores (`SMOKE_TARGET=compose`)
+
+Corre el mismo flujo contra las imagenes, con `docker-compose.full.yml` (proyecto `eventhub-full`, independiente del compose de desarrollo).
+
+```bash
+scripts/build-images.sh                       # jars + imagenes eventhub-<servicio>:local
+SMOKE_TARGET=compose docs/smoke/smoke.sh      # levanta el compose (--wait), recorre los pasos 2-8 y 9, y lo baja
+docs/smoke/iss-check.sh                       # con el compose arriba (SMOKE_KEEP_UP=1): validacion del emisor
+```
+
+- Paso 9: `docker stop -t 30` del contenedor de notification con un stream SSE abierto; debe tardar menos de 10 s y el `curl -N` terminar con 0.
+  El camino WSL sigue siendo el del modo `jars`.
+- **Emisor del token:** los servicios validan `iss` contra `OIDC_ISSUER_URI` (externo, `http://localhost:8080/realms/eventhub`) y descargan las claves de
+  `...JWT_JWK_SET_URI` (interno, `http://keycloak:8080/...`). `iss-check.sh` demuestra las dos mitades: un token pedido desde el host da 200 y uno pedido
+  dentro de la red (`iss` con `keycloak:8080`, firma valida) da 401.
+- Solo se publican 8080 (Keycloak), 8081, 8082 y 8084. Los puertos de gestion (8083, 8085), Postgres y RabbitMQ quedan dentro de la red.
+- Booking arranca con el perfil `dev`: sin pasarela real solo arranca en `local`, `dev` o `test`. Este compose es solo de desarrollo.
+
+### Memoria
+
+Medida con `docker stats --no-stream` tras el flujo de compra completo, en **dos pasadas** (la segunda con los limites ya aplicados). No es un maximo garantizado: el heap de una JVM crece hasta su techo. Limite = mayor medida x 1,5 redondeado.
+
+| Contenedor | Medido | `mem_limit` |
+|---|---|---|
+| catalog | 359-402 MiB | 640m |
+| booking | 373-401 MiB | 640m |
+| notification | 322-352 MiB | 576m |
+| keycloak (`start-dev`) | 680-742 MiB | 1g |
+| postgres | 100-133 MiB | 256m |
+| rabbitmq | 121-166 MiB | 512m (el limite de memoria de RabbitMQ se calcula sobre el del contenedor) |
+
+Keycloak lleva 1g porque, ejecutando `start-dev` con el realm importado, mide 680-742 MiB: con 768m se quedaba al 88 % y un pico lo mataria por OOM. Es la medicion, no una cifra generica.
+
+Con `MaxRAMPercentage=75` el heap maximo es el 75 % del limite, asi que bajar el limite baja el techo del heap. Se pueden sustituir con `MEM_<SERVICIO>`.

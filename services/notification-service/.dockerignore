@@ -1,0 +1,5 @@
+*
+!target/*.jar
+target/*-sources.jar
+target/*-tests.jar
+target/*.original
