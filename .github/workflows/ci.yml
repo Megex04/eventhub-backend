@@ -62,18 +62,14 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-      # Test reports of a failing run can contain request dumps: never publish anything that looks like a JWT.
-      - name: Refuse to upload reports that contain a token
+      # Test reports of a failing run can contain request dumps: redact anything shaped like a JWT and scan again;
+      # if a match survives, the step fails and nothing is uploaded.
+      - name: Redact tokens from the reports
         id: jwt-scan-reports
         if: failure()
         run: |
-          hits=$(find . -type d \( -path '*/target/surefire-reports' -o -path '*/target/failsafe-reports' \
-            -o -path '*/target/site/jacoco' \) -prune -exec grep -rIlE 'eyJ[A-Za-z0-9_-]{10,}' {} + || true)
-          if [ -n "$hits" ]; then
-            echo "::error::These files look like they contain a JWT and will not be uploaded:"
-            echo "$hits"
-            exit 1
-          fi
+          find . -type d \( -path '*/target/surefire-reports' -o -path '*/target/failsafe-reports' \
+            -o -path '*/target/site/jacoco' \) -prune -print0 | xargs -0 -r scripts/ci/redact-jwt.sh
 
       - name: Upload test and coverage reports on failure
         if: failure() && steps.jwt-scan-reports.outcome != 'failure'
@@ -304,16 +300,10 @@ jobs:
           docker stats --no-stream -a > e2e-diagnostics/stats.txt || true
           cp -R docs/smoke/transcripts e2e-diagnostics/ || true
 
-      - name: Refuse to upload diagnostics that contain a token
+      - name: Redact tokens from the diagnostics
         id: jwt-scan-diagnostics
         if: failure()
-        run: |
-          hits=$(grep -rIlE 'eyJ[A-Za-z0-9_-]{10,}' e2e-diagnostics || true)
-          if [ -n "$hits" ]; then
-            echo "::error::These files look like they contain a JWT and will not be uploaded:"
-            echo "$hits"
-            exit 1
-          fi
+        run: scripts/ci/redact-jwt.sh e2e-diagnostics
 
       - name: Upload diagnostics on failure
         if: failure() && steps.jwt-scan-diagnostics.outcome != 'failure'
