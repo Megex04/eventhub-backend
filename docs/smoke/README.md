@@ -89,4 +89,6 @@ Medida con `docker stats --no-stream` tras el flujo de compra completo, en **dos
 | postgres | 100-133 MiB | 256m |
 | rabbitmq | 121-166 MiB | 512m (el limite de memoria de RabbitMQ se calcula sobre el del contenedor) |
 
+Keycloak lleva 1g porque, ejecutando `start-dev` con el realm importado, mide 680-742 MiB: con 768m se quedaba al 88 % y un pico lo mataria por OOM. Es la medicion, no una cifra generica.
+
 Con `MaxRAMPercentage=75` el heap maximo es el 75 % del limite, asi que bajar el limite baja el techo del heap. Se pueden sustituir con `MEM_<SERVICIO>`.

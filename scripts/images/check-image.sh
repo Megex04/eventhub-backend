@@ -58,12 +58,12 @@ if [ "${SKIP_RUNTIME:-0}" != "1" ]; then
   cleanup() { docker rm -f "pg-${tag}" "mq-${tag}" "app-${tag}" > /dev/null 2>&1; docker network rm "$net" > /dev/null 2>&1; }
   trap cleanup EXIT
   docker network create "$net" > /dev/null
-  docker run -d --name "pg-${tag}" --network "$net" -e POSTGRES_PASSWORD=check -e POSTGRES_DB="$service" postgres:17 > /dev/null
-  docker run -d --name "mq-${tag}" --network "$net" -e RABBITMQ_DEFAULT_USER=check -e RABBITMQ_DEFAULT_PASS=check rabbitmq:4 > /dev/null
+  docker run -d --name "pg-${tag}" --network "$net" -e POSTGRES_PASSWORD=check -e POSTGRES_DB="$service" postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 > /dev/null
+  docker run -d --name "mq-${tag}" --network "$net" -e RABBITMQ_DEFAULT_USER=check -e RABBITMQ_DEFAULT_PASS=check rabbitmq:4@sha256:081a2fa04e33290157429b45fd6ec58ac4ed4007d7851fdc33d9d18f626699d7 > /dev/null
   for _ in $(seq 1 30); do docker exec "pg-${tag}" pg_isready -h 127.0.0.1 -U postgres -q 2>/dev/null && break; sleep 1; done
   # The services name their databases after themselves (catalog, booking, notification).
   db=${service%-service}
-  docker exec "pg-${tag}" psql -h 127.0.0.1 -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='${db}'" | grep -q 1 \
+  docker exec "pg-${tag}" psql -h 127.0.0.1 -U postgres -tc "SELECT 1 FROM pg_database WHERE datname='${db}'" | grep 1 > /dev/null \
     || docker exec "pg-${tag}" psql -h 127.0.0.1 -U postgres -c "CREATE DATABASE ${db}" > /dev/null
   for _ in $(seq 1 60); do docker exec "mq-${tag}" rabbitmq-diagnostics -q ping > /dev/null 2>&1 && break; sleep 1; done
 
@@ -76,7 +76,7 @@ if [ "${SKIP_RUNTIME:-0}" != "1" ]; then
     "$image" > /dev/null
   healthy=0
   for _ in $(seq 1 90); do
-    docker exec "app-${tag}" curl -fsS "http://localhost:${mport}/actuator/health" 2>/dev/null | grep -q '"status":"UP"' && { healthy=1; break; }
+    docker exec "app-${tag}" curl -fsS "http://localhost:${mport}/actuator/health" 2>/dev/null | grep '"status":"UP"' > /dev/null && { healthy=1; break; }
     [ "$(docker inspect -f '{{.State.Running}}' "app-${tag}")" = "true" ] || break
     sleep 2
   done

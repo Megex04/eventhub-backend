@@ -4,7 +4,7 @@
 #   A) token requested from the host (iss = http://localhost:8080/...)       -> 200
 #   B) token requested inside the network (iss = http://keycloak:8080/...)   -> 401 (valid signature, wrong issuer)
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 export MSYS_NO_PATHCONV=1
 COMPOSE=(docker compose -f docker-compose.full.yml)
 REALM=/realms/eventhub/protocol/openid-connect/token
@@ -21,11 +21,8 @@ outside=$(curl -sf -X POST "http://localhost:8080${REALM}" -d grant_type=passwor
   -d "username=${USER_NAME}" -d "password=${USER_PASS}" | sed -n 's/.*"access_token":"\([^"]*\)".*/\1/p')
 [ -n "$outside" ] || { echo "FAIL: no token from the host" >&2; exit 1; }
 echo "iss of the outside token: $(printf '%s' "$outside" | claim_iss)"
-for target in "notification 8084 /api/v1/notifications/unread-count"; do
-  set -- $target
-  code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${outside}" "http://localhost:$2$3")
-  check "outside token on $1" 200 "$code"
-done
+code=$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${outside}" "http://localhost:8084/api/v1/notifications/unread-count")
+check "outside token on notification" 200 "$code"
 code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:8084/api/v1/notifications/unread-count")
 check "no token on notification" 401 "$code"
 

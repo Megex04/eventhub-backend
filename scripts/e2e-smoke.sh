@@ -16,7 +16,7 @@
 # Exit code 0 only if every check passed. Logs of the services it starts: $E2E_LOGS (default: a temp dir).
 set -uo pipefail
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 
 CATALOG_URL=${CATALOG_URL:-http://localhost:8081}
 BOOKING_URL=${BOOKING_URL:-http://localhost:8082}
@@ -51,7 +51,7 @@ check() {  # check <description> <expected> <actual>
 
 check_contains() {  # check_contains <description> <needle> <haystack>
   CHECKS=$((CHECKS + 1))
-  if printf '%s' "$3" | grep -q -- "$2"; then
+  if grep -q -- "$2" <<<"$3"; then
     printf '  ok    %s\n' "$1"
   else
     printf '  FAIL  %s (no "%s" in: %.200s)\n' "$1" "$2" "$3"
@@ -94,7 +94,7 @@ wait_until() {  # wait_until <seconds> <description> <command...>
 
 healthy() { curl -s -f "$1/actuator/health" > /dev/null; }
 
-jar_of() { ls "services/$1/target/$1"-*.jar 2> /dev/null | grep -v '\.original$' | head -1; }
+jar_of() { find "services/$1/target" -maxdepth 1 -name "$1-*.jar" ! -name '*-sources.jar' ! -name '*-tests.jar' 2> /dev/null | sort | head -1; }
 
 start_service() {  # start_service <name> <port> -> sets <NAME>_PID
   local name=$1 jar
@@ -156,7 +156,7 @@ available_tickets() {  # available_tickets <eventId> -> number from the availabi
   curl -s "$BOOKING_URL/api/v1/availability/$1" | grep -o '"available":[0-9]*' | head -1 | cut -d: -f2
 }
 
-has_message() { messages_in e2e.booking | grep -q "$1"; }
+has_message() { messages_in e2e.booking | grep "$1" > /dev/null; }
 
 messages_in() {  # messages_in <queue> -> bodies without consuming them
   rabbit -X POST "$RABBIT_API/queues/%2F/$1/get" -d '{"count":50,"ackmode":"ack_requeue_true","encoding":"auto"}'
@@ -168,7 +168,7 @@ say "Preconditions"
 command -v curl > /dev/null || { echo "curl is required" >&2; exit 2; }
 docker compose up -d --wait > /dev/null 2>&1 || { echo "docker compose up failed" >&2; exit 2; }
 docker compose exec -T postgres psql -U eventhub -d catalog -tc "SELECT 1 FROM pg_database WHERE datname='booking'" \
-  | grep -q 1 || docker compose exec -T postgres psql -U eventhub -d catalog -c "CREATE DATABASE booking;" > /dev/null
+  | grep 1 > /dev/null || docker compose exec -T postgres psql -U eventhub -d catalog -c "CREATE DATABASE booking;" > /dev/null
 echo "  docker compose is up (logs of the services: $E2E_LOGS)"
 
 if curl -s -o /dev/null "$BOOKING_URL/actuator/health" || (exec 3<> /dev/tcp/127.0.0.1/8082) 2> /dev/null; then

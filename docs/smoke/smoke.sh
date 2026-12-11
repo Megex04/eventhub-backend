@@ -14,7 +14,7 @@
 # poll with a deadline.
 set -uo pipefail
 
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 ROOT="$(pwd)"
 HERE="$ROOT/docs/smoke"
 RUN="$HERE/run"
@@ -232,7 +232,7 @@ UNREAD="$(curl -sf "${auth[@]}" "$NOTIFICATION/api/v1/notifications/unread-count
 [ "$UNREAD" = "$((BASELINE + 1))" ] || fail "unread-count is $UNREAD, expected $((BASELINE + 1)) (baseline $BASELINE + this purchase)"
 ok "unread-count = $UNREAD (baseline $BASELINE + 1)"
 LISTED="$(curl -sf "${auth[@]}" "$NOTIFICATION/api/v1/notifications?page=0&size=50")" || fail "list"
-echo "$LISTED" | grep -q "$BOOKING_ID" || fail "the list does not contain this booking's notification"
+grep -q "$BOOKING_ID" <<<"$LISTED" || fail "the list does not contain this booking's notification"
 ok "list contains the notification of booking $BOOKING_ID ($(echo "$LISTED" | json "d['totalElements']") in total)"
 UPDATED="$(curl -sf -X POST "${auth[@]}" "$NOTIFICATION/api/v1/notifications/read-all" | json "d['updated']")" || fail "read-all"
 [ "$UPDATED" = "$UNREAD" ] || fail "read-all updated $UPDATED, expected $UNREAD"
@@ -241,13 +241,15 @@ ok "read-all updated $UPDATED"
 ok "unread-count = 0"
 OTHER_TOKEN="$B2_TOKEN"
 OTHER_UNREAD="$(curl -sf -H "Authorization: Bearer $OTHER_TOKEN" "$NOTIFICATION/api/v1/notifications/unread-count" | json "d['count']")" || fail "unread-count of customer2"
-echo "$(curl -sf -H "Authorization: Bearer $OTHER_TOKEN" "$NOTIFICATION/api/v1/notifications?page=0&size=50")" | grep -q "$BOOKING_ID"   && fail "another user sees this booking's notification"
+OTHER_LIST="$(curl -sf -H "Authorization: Bearer $OTHER_TOKEN" "$NOTIFICATION/api/v1/notifications?page=0&size=50")" || fail "list of customer2"
+grep -q "$BOOKING_ID" <<<"$OTHER_LIST" && fail "another user sees this booking's notification"
 ok "another user does not see it (isolation); customer2 has $OTHER_UNREAD unread of its own"
 
 # ---- 9. shutdown with the stream open ----
 if [ "$TARGET" = compose ]; then
   say "8b. Memory of the containers (docker stats, after the purchase flow)"
-  docker stats --no-stream --format '   {{.Name}}: {{.MemUsage}} ({{.MemPerc}})' $("${FULL[@]}" ps -q)
+  mapfile -t CONTAINER_IDS < <("${FULL[@]}" ps -q)
+  docker stats --no-stream --format '   {{.Name}}: {{.MemUsage}} ({{.MemPerc}})' "${CONTAINER_IDS[@]}"
   say "9. docker stop with a stream still open (limit 10 s)"
   [ -n "$SSE_PID" ] && kill "$SSE_PID" 2>/dev/null
   wait "$SSE_PID" 2>/dev/null
@@ -288,6 +290,8 @@ say "9. SIGTERM to notification-service with a stream still open"
 [ -n "$SSE_PID" ] && kill "$SSE_PID" 2>/dev/null
 wait "$SSE_PID" 2>/dev/null
 SSE_PID=""
+# PID_notification_service is set by start_service through eval.
+# shellcheck disable=SC2154
 taskkill //PID "$PID_notification_service" //T //F >/dev/null 2>&1
 until_ok "the Windows notification-service released its port" 30 bash -c '! curl -sf -o /dev/null --max-time 2 http://localhost:8084/actuator/health'
 # Git Bash would rewrite the /mnt/... arguments of wsl.exe as Windows paths.
