@@ -18,7 +18,7 @@ x-service-env: &service-env
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
     restart: "no"
     mem_limit: ${MEM_POSTGRES:-256m}
     environment:
@@ -36,7 +36,7 @@ services:
       retries: 20
 
   rabbitmq:
-    image: rabbitmq:4
+    image: rabbitmq:4@sha256:081a2fa04e33290157429b45fd6ec58ac4ed4007d7851fdc33d9d18f626699d7
     restart: "no"
     mem_limit: ${MEM_RABBITMQ:-512m}
     environment:
@@ -51,7 +51,7 @@ services:
       retries: 10
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.8
+    image: quay.io/keycloak/keycloak:26.8@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
     restart: "no"
     mem_limit: ${MEM_KEYCLOAK:-1g}
     command: ["start-dev", "--import-realm"]
