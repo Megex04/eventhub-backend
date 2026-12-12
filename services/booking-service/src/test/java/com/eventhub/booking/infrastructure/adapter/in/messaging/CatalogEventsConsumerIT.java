@@ -39,6 +39,8 @@ import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cloud.stream.binding.BindingsLifecycleController;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.DockerClientFactory;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -47,7 +49,17 @@ import tools.jackson.databind.node.ObjectNode;
  * order problems and duplicates a broker can produce, catalog's re-emission, the cascade of a
  * cancellation and the dead-letter queue. The binding is stopped between tests (see {@link
  * TestConsumerSettings}) so that this test is the only consumer of the queue.
+ *
+ * <p>It has a context of its own on purpose. Spring pauses ({@code stop()}) a cached context when
+ * another one is loaded and restarts it when a class reuses it; the restart unbinds the consumer
+ * and binds it again, but the first {@code Binding} stays registered with its error infrastructure
+ * destroyed. {@code bindings.start()} then revives that zombie next to the new binding: two
+ * consumers on the queue, one of them with no subscriber on its error channel, so a poison message
+ * is rejected instead of republished with its exception headers. A context used by this class alone
+ * is never restarted.
  */
+@TestPropertySource(properties = "eventhub.test.context=catalog-events-consumer")
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class CatalogEventsConsumerIT extends ApiIT {
 
   private static final String EXCHANGE = "eventhub.events";
