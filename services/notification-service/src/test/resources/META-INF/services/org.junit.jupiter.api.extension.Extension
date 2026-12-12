@@ -1,2 +1,3 @@
 com.eventhub.notification.support.BoundedVerifierExtension
 com.eventhub.notification.support.StartupWatchdogExtension
+com.eventhub.notification.support.BlockHoundExtension
