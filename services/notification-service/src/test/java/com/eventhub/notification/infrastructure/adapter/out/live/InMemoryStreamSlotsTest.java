@@ -5,9 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.eventhub.notification.application.port.in.TooManyStreamsException;
 import com.eventhub.notification.application.port.out.StreamSlots.Slot;
-import java.lang.management.ManagementFactory;
-import java.lang.management.ThreadInfo;
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -34,7 +31,7 @@ class InMemoryStreamSlotsTest {
                     .onErrorReturn(TooManyStreamsException.class, false)
                     .subscribeOn(Schedulers.parallel()))
             .collectList()
-            .as(InMemoryStreamSlotsTest::blockWithDump);
+            .block();
 
     assertThat(outcomes).filteredOn(ok -> ok).hasSize(5);
     assertThat(outcomes).filteredOn(ok -> !ok).hasSize(15);
@@ -134,8 +131,7 @@ class InMemoryStreamSlotsTest {
                 .doOnNext(Slot::release)
                 .onErrorResume(TooManyStreamsException.class, e -> Mono.empty())
                 .subscribeOn(Schedulers.parallel()))
-        .then()
-        .as(InMemoryStreamSlotsTest::blockWithDump);
+        .blockLast();
 
     assertThat(slots.totalActive()).isZero();
   }
@@ -144,20 +140,5 @@ class InMemoryStreamSlotsTest {
   void should_require_a_positive_limit_when_it_is_created() {
     assertThatThrownBy(() -> new InMemoryStreamSlots(0))
         .isInstanceOf(IllegalArgumentException.class);
-  }
-
-  // TEMPORARY diagnostic: these two tests hang on the CI runner but not on developer machines.
-  // When the wait expires it prints the scheduler in use and every thread, then fails.
-  private static <T> T blockWithDump(Mono<T> mono) {
-    try {
-      return mono.block(Duration.ofSeconds(15));
-    } catch (IllegalStateException timeout) {
-      System.err.println("DIAG parallel scheduler: " + Schedulers.parallel());
-      System.err.println("DIAG processors=" + Runtime.getRuntime().availableProcessors());
-      for (ThreadInfo thread : ManagementFactory.getThreadMXBean().dumpAllThreads(true, true)) {
-        System.err.print("DIAG " + thread);
-      }
-      throw timeout;
-    }
   }
 }
