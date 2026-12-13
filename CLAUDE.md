@@ -26,9 +26,9 @@ comentarios de alto nivel; **ingles** para codigo, nombres, commits y logs.
   (`NoSuchMethodError`); por eso los tests de esquemas JSON usan la 2.x. Revisar cuando el validador
   OpenAPI soporte Jackson 3.
 - Maven con **Maven Wrapper** (`./mvnw`). Monorepo multi-modulo, versiones centralizadas en el parent (`dependencyManagement`).
-- PostgreSQL + Flyway. RabbitMQ en local; **Azure Service Bus** en Azure (fase 2).
+- PostgreSQL + Flyway. RabbitMQ (Docker Compose o Kubernetes local); no hay cambio de broker.
 - Mensajeria via **Spring Cloud Stream** (abstraccion de broker), usando el BOM de Spring Cloud compatible con la version de Boot.
-- Auth: Keycloak en Docker (local) -> Microsoft Entra ID (fase 3). Los servicios son **OAuth2 Resource Server** (JWT).
+- Auth: Keycloak (Docker Compose o Kubernetes local); sin proveedor de identidad en la nube. Los servicios son **OAuth2 Resource Server** (JWT).
 - Tests: JUnit 5, AssertJ, Mockito, Testcontainers, ArchUnit, MockMvc/WebTestClient, networknt
   json-schema-validator **2.x** (ver nota de Jackson abajo), swagger-request-validator
   (artefacto `openapi-request-validator-mockmvc`)
@@ -152,7 +152,7 @@ infrastructure/
 - Operaciones administrativas (p. ej. reemision: `POST /actuator/replay`) exigen el rol `ADMIN`, distinto de `ORGANIZER`, y no
   se publican en el OpenAPI. Reemitir envia el **estado actual** (nunca borradores); los consumidores deben ser
   idempotentes por `eventId` (`docs/adr/0003-event-bootstrap-and-replay.md`).
-- Secretos por variables de entorno / Key Vault; nunca en `application.yml` versionado.
+- Secretos por variables de entorno; nunca en `application.yml` versionado.
 - El emisor de tokens se configura con `OIDC_ISSUER_URI` (`spring.security.oauth2.resourceserver.jwt.issuer-uri`),
   sin valor por defecto salvo en el perfil `local`.
 
@@ -326,14 +326,20 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 - Con este tercer servicio se **extrae** a `libs/test-support` (scope test) lo que catalog y booking duplican: contenedores compartidos de PostgreSQL y RabbitMQ, `TestTokens` y las reglas
   de ArchUnit comunes. Catalog y booking deben seguir en verde. Hecho (ADR 0007).
 
+## COSTO 0 (regla que manda sobre todo el anexo)
+
+- El proyecto cuesta **0**: sin cuentas de nube, sin metodos de pago, sin servicios de pago ni SaaS de pago. Todo corre en mi maquina o en GitHub Actions sobre un repositorio **publico**.
+- Si algo pudiera costar (un servicio con nivel gratuito que pide tarjeta, un runner de pago, almacenamiento por encima de la cuota, un repositorio privado), **paras y me preguntas** antes de seguir.
+- El repositorio se mantiene **publico**: de ello dependen los minutos de Actions, GHCR y los escaneos gratuitos. Decision registrada en `docs/adr/0014-*` (cuando se escriba) y en `docs/phase2-local-k8s-design.md`.
+- La integracion con Azure (ACR, Container Apps, Bicep, OIDC a Azure, Service Bus, Entra, Key Vault, Log Analytics, presupuesto y teardown) esta **descartada**; su diseno queda archivado en `docs/archive/phase2-azure-design.md` y no se ejecutara.
+
 ## Alcance de la Fase 2
 
-- **Dentro:** `Dockerfile` por servicio, compose completo, CI en GitHub Actions, seguridad de la cadena de suministro, publicacion de imagenes, infraestructura como codigo
-  (Bicep) y despliegue en Azure Container Apps con OIDC.
-- **Fuera:** cambios de comportamiento en los servicios (salvo los que exija el cambio de broker/identidad, que se decidiran con ADR), Kubernetes/AKS, multi-region,
-  multi-entorno con aprobaciones complejas.
-- **Orden fijo:** primero lo que no cuesta nada de Azure (imagenes, compose, CI, seguridad, GHCR) y solo despues los recursos de Azure. **Nada se crea en Azure sin aprobacion
-  explicita del usuario en el chat**, y los comandos `az` contra su suscripcion los ejecuta el usuario, no el agente (el agente prepara los scripts).
+- **Dentro:** `Dockerfile` por servicio, compose completo, CI en GitHub Actions, seguridad de la cadena de suministro, publicacion de imagenes en GHCR y **Kubernetes local con kind + Kustomize**
+  (hitos K1..K4 de `docs/phase2-local-k8s-design.md`; K3 y K4 opcionales).
+- **Fuera:** cualquier nube o Kubernetes remoto, cambios de comportamiento en los servicios, multi-region, multi-entorno.
+- **Orden fijo:** D1..D6 (imagenes, compose, CI, seguridad, GHCR) antes que K1..K4. Compose sigue siendo la forma normal de trabajar; Kubernetes local es opcional.
+  Compose y kind **no se ejecutan a la vez** (memoria de mi PC: el compose completo ya ocupa ~3,6 GB de limites).
 
 ## Imagenes de contenedor
 
@@ -352,14 +358,13 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 ## Configuracion y secretos
 
 - Doce factores: **toda la configuracion por variables de entorno** (el enlace relajado de Spring Boot basta). Ninguna URL, usuario o clave de entorno en el repositorio ni en la imagen.
-- **Cero secretos de larga vida** en GitHub: nada de contrasenas, claves ni cadenas de conexion en `secrets`. La autenticacion con Azure es **OIDC** (credenciales federadas).
-  Los identificadores no sensibles (client id, tenant id, subscription id) van como **variables** del entorno de GitHub, no como secretos.
-- En Azure, los secretos de aplicacion viven en **Key Vault** y las aplicaciones los leen con **identidad administrada**.
-- Perfiles: `local`/`test` como hasta ahora; la configuracion de la nube entra por variables, no por un perfil con valores incrustados.
+- **Cero secretos de larga vida** en GitHub: nada de contrasenas, claves ni cadenas de conexion en `secrets`. Los workflows no necesitan mas credencial que el `GITHUB_TOKEN` efimero.
+- Los **secretos de desarrollo de Kubernetes local** se crean al desplegar (`scripts/k8s/up.sh`) y **nunca se commitean**.
+- Perfiles: `local`/`test` como hasta ahora; la configuracion entra por variables de entorno, no por un perfil con valores incrustados.
 
 ## GitHub Actions
 
-- **Permisos minimos:** `permissions: contents: read` a nivel de workflow; cada job eleva solo lo que necesita (`packages: write`, `id-token: write`, `security-events: write`).
+- **Permisos minimos:** `permissions: contents: read` a nivel de workflow; cada job eleva solo lo que necesita (`packages: write`, `security-events: write`).
 - **Acciones fijadas por SHA de commit completo** (con el numero de version en un comentario) y mantenidas por Dependabot. Se verifica la ultima version estable al escribirlas.
 - Prohibido `pull_request_target` y usar secretos en workflows disparados desde forks. Entradas de usuario nunca interpoladas directamente en `run:` (usar variables de entorno).
 - `concurrency` con cancelacion en PR, `timeout-minutes` en todos los jobs, cache de Maven via `setup-java`, `./mvnw -B -ntp`.
@@ -381,19 +386,17 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 ## Rama protegida y proceso
 
 - `main` protegida (ruleset): PR obligatorio, comprobaciones requeridas (`verify`, `contracts`, `images`, `lint-workflows`), sin force-push, historial por **merge commit**.
-- Todo cambio de `.github/`, `infra/` y `Dockerfile` se muestra como diff y **se espera mi respuesta antes de commitear**, igual que los contratos.
-- Los workflows de despliegue usan **entornos de GitHub** con reglas de proteccion; el despliegue a `dev` requiere aprobacion manual mientras el proyecto este en practica.
+- Todo cambio de `.github/`, `k8s/` y `Dockerfile` se muestra como diff y **se espera mi respuesta antes de commitear**, igual que los contratos.
+- El job `k8s-e2e` empieza como comprobacion **no requerida**; se anade a las requeridas del ruleset cuando sea estable.
 
-## Azure e infraestructura como codigo (a partir del hito E1)
+## Kubernetes local (hitos K1..K4)
 
-- **Bicep**, un modulo por recurso o grupo coherente, parametros en `.bicepparam`, sin valores sensibles en parametros (`@secure()` solo para lo imprescindible y nunca versionado).
-- `az bicep build` y lint en CI; **`what-if` en cada PR** que toque `infra/`; el despliegue real solo desde `main` y por entorno protegido.
-- **OIDC:** una identidad por entorno con credencial federada acotada al **entorno de GitHub** (no comodines de rama), audiencia `api://AzureADTokenExchange`, y el rol minimo
-  necesario sobre el grupo de recursos (nunca `Owner` ni a nivel de suscripcion).
-- Antes de crear la credencial federada se **lee el formato real del claim `sub`** del repositorio: los repositorios creados despues del 15 de julio de 2026 usan un `sub`
-  inmutable que incluye los identificadores de propietario y repositorio, distinto del formato clasico `repo:<owner>/<repo>:environment:<env>`.
-- **Control de costes obligatorio desde el primer recurso:** etiquetas (`project`, `env`), alerta de presupuesto, SKUs minimos, y un script de desmontaje (`infra/scripts/teardown.sh`)
-  probado. Se verifica el precio de cada SKU en la calculadora de Azure antes de desplegarlo.
-- `notification-service` es de **instancia unica** (ADR 0011): replicas minimas y maximas = 1.
-- Las decisiones de este bloque se registran en ADR (siguientes numeros libres tras el 0011).
-
+- **kind** (un nodo, en Docker) y **Kustomize** (`k8s/base` + `k8s/overlays/{local,ci}`), YAML plano sin plantillas. Un manifiesto por componente: catalog, booking, notification, keycloak, postgres, rabbitmq.
+- Probes de Spring Boot (startup, readiness, liveness) por el puerto de gestion. `securityContext` de las apps: `runAsNonRoot`, uid/gid **10001**, `readOnlyRootFilesystem: true` (con `emptyDir` en `/tmp`),
+  `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile: RuntimeDefault`. Las excepciones de los componentes de terceros se documentan en su manifiesto.
+- **Limites de memoria tomados de las mediciones** de `docs/smoke/README.md` (no inventados). Sin limite de CPU hasta medirla en K1.
+- `notification-service` es de **instancia unica** (ADR 0011): `replicas: 1` y `strategy: Recreate`.
+- `scripts/k8s/up.sh local` crea el cluster y despliega; los secretos de desarrollo se generan al desplegar y **no se commitean**. Ingress: **ingress-nginx** con el SSE sin buffering y timeouts largos.
+- CI: job `k8s-e2e` con un **cluster kind efimero** por ejecucion. El binario de kind se fija por version y **`sha256`** (`sha256sum -c`); **nunca `curl | bash`**. Las imagenes se cargan con `kind load`, sin registro.
+  Debe poder fallar (rotura deliberada documentada) y destruye el cluster siempre.
+- Las decisiones se registran en ADR: 0014 (costo 0 y Kubernetes local), 0015 (Kustomize), 0016 (cluster efimero en CI), 0017 (observabilidad local). 0012 y 0013 siguen reservados para D.

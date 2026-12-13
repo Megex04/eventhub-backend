@@ -1,3 +1,6 @@
+> **APLAZADO, NO SE EJECUTARA.** El proyecto es de COSTO 0 y toda la integracion con Azure esta descartada (ver `docs/phase2-local-k8s-design.md`, ADR 0014 previsto).
+> Se conserva solo como registro historico de lo que se penso.
+
 # Fase 2: diseno de despliegue en Azure (Container Apps + Bicep + OIDC)
 
 > Documento de decisiones y plan. Los hitos D1..D6 (imagenes y CI) estan en `docs/prompts/04-devops-docker-ci.md` y **no cuestan nada de Azure**.
