@@ -1,14 +1,14 @@
 # Prompt 04: Fase 2.1 y 2.2 (imagenes, compose completo, CI y cadena de suministro)
 
 > Prerrequisitos: Fase 1 cerrada (`notification-service-v1.0.0` en `main`, humo de extremo a extremo en verde).
-> Uso: crea la rama `feat/devops-images-ci` desde `main`, agrega a `CLAUDE.md` el contenido de `docs/claude-md-additions-devops.md` y copia `docs/phase2-azure-design.md`.
+> Uso: crea la rama `feat/devops-images-ci` desde `main`, y comprueba que `CLAUDE.md` ya incluye el anexo de la Fase 2 (regla de COSTO 0 incluida).
 > Ejecuta `claude`, activa el **modo plan** (Shift+Tab) y pega el bloque. Revisa el plan antes de aprobarlo.
-> Este prompt **no crea ningun recurso en Azure**: solo lo que es gratis (Docker, GitHub Actions, GHCR). Azure viene en los hitos E1..E7 (ver el documento de diseno).
+> Este prompt cumple la regla de **COSTO 0**: solo lo que es gratis (Docker, GitHub Actions sobre repositorio publico, GHCR). Kubernetes local viene en los hitos K1..K4 (ver `docs/phase2-local-k8s-design.md`).
 
 ---
 
 ```text
-Lee primero CLAUDE.md completo (incluido el anexo de la Fase 2), docs/phase2-azure-design.md, docs/smoke/ y los ADR existentes. Son la fuente de verdad: si algo de lo que te pido
+Lee primero CLAUDE.md completo (incluido el anexo de la Fase 2), docs/phase2-local-k8s-design.md, docs/smoke/ y los ADR existentes. Son la fuente de verdad: si algo de lo que te pido
 los contradice, avisame antes de implementar.
 
 OBJETIVO
@@ -83,7 +83,7 @@ D6. Proteccion del repositorio y documentacion
 - Entrega una checklist para que YO configure en GitHub (ruleset de main: PR obligatorio, comprobaciones requeridas verify/contracts/images/lint-workflows, sin force-push, merge commit;
   proteccion de push de secretos; permisos de Actions por defecto de solo lectura). Si `gh api` lo permite sin privilegios especiales, preparalo como script que YO ejecuto; no lo ejecutes tu.
 - Insignia de estado del CI en el README raiz y seccion "Como corre el CI" y "Como construir y ejecutar las imagenes".
-- ADR 0012 (imagenes: jar en capas, base fijada por digest, no root, apagado) y ADR 0013 (CI/CD y cadena de suministro: permisos minimos, SHA, GHCR primero, OIDC despues).
+- ADR 0012 (imagenes: jar en capas, base fijada por digest, no root, apagado) y ADR 0013 (CI/CD y cadena de suministro: permisos minimos, SHA, GHCR).
 - Una pasada final: abre un PR de prueba desde la rama para comprobar que todos los jobs corren y que, rompiendo algo adrede, el merge queda bloqueado por la comprobacion requerida.
 
 REGLAS TRANSVERSALES
@@ -91,7 +91,7 @@ REGLAS TRANSVERSALES
 - Un unico commit por bloque logico, mensajes Conventional (ci:, build:, docs:, chore:), y push por hito. Cualquier cosa de .github/, Dockerfile o scripts/ se me muestra como diff y
   esperas mi respuesta antes de commitear.
 - Nada de secretos en el repositorio ni en los logs; el humo y los scripts nunca imprimen tokens.
-- No ejecutes comandos `az` ni crees recursos en Azure en esta fase.
+- Costo 0: no crees cuentas ni recursos de nube y no uses nada de pago. Si algo pudiera costar, paras y me preguntas.
 - Si un paso supera la memoria de mi maquina (Docker Desktop con WSL), paras y avisas; no lo relances en bucle. Ejecuta por modulos y sin -T en local.
 ```
 

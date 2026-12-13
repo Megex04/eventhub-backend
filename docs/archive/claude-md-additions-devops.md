@@ -1,3 +1,6 @@
+> **ARCHIVADO, NO SE USARA.** Era la copia fuente del anexo de la Fase 2 de `CLAUDE.md` e incluia Azure (Bicep, OIDC, Key Vault, control de costes). El anexo vigente vive en `CLAUDE.md`
+> y sigue la regla de COSTO 0. Se conserva solo como registro historico.
+
 # Anexo para CLAUDE.md: reglas de la Fase 2 (contenedores, CI/CD y Azure)
 
 > Agrega este bloque al final de `CLAUDE.md` (ya esta agregado). Amplia las reglas existentes para todo lo que no es codigo de aplicacion: imagenes, GitHub Actions,
