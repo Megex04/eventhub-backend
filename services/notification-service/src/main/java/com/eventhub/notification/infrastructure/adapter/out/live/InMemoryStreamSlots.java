@@ -27,8 +27,11 @@ public final class InMemoryStreamSlots implements StreamSlots {
   /** Taken when subscribed, not when assembled: two subscriptions are two attempts. */
   @Override
   public Mono<Slot> acquire(UUID userId) {
-    return Mono.defer(
-        () -> tryTake(userId) ? Mono.just(new TakenSlot(userId)) : Mono.error(tooMany()));
+    return Mono.<Slot>defer(
+            () -> tryTake(userId) ? Mono.just(new TakenSlot(userId)) : Mono.error(tooMany()))
+        // The slot is counted when subscribed and handed over when asked for: a cancel in between
+        // drops it, and with no owner nobody would ever give it back.
+        .doOnDiscard(Slot.class, Slot::release);
   }
 
   /** How many slots the user holds right now. */
