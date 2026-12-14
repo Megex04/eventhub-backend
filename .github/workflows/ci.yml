@@ -37,6 +37,14 @@ jobs:
           java-version: "21"
           cache: maven
 
+      # setup-java caches ~/.m2/repository but not the Maven distribution that mvnw downloads (~/.m2/wrapper).
+      # Without it every run fetches the zip from Maven Central, which rate-limits (429) when many runs start at once.
+      - name: Cache the Maven wrapper distribution
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       # Spotless, unit and integration tests (Testcontainers on the runner's Docker), JaCoCo gates and ArchUnit.
       - name: Maven verify
         run: ./mvnw -B -ntp clean verify
