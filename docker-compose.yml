@@ -3,7 +3,7 @@ name: eventhub
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:19
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-eventhub}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-eventhub_dev}
