@@ -201,6 +201,35 @@ jobs:
             scripts/images/check-image.sh "eventhub-${service}:local"
           done
 
+      # Trivy runs as a pinned release binary, not as a third-party action: the project's ecosystem was
+      # compromised in March 2026, and a checksum written here is the one thing that does not move.
+      - name: Install Trivy (pinned, checksum verified)
+        env:
+          TRIVY_VERSION: "0.77.0"
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          curl -fsSL -o "$RUNNER_TEMP/trivy.tar.gz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  ${RUNNER_TEMP}/trivy.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/tools" trivy
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      # CRITICAL or HIGH findings that have a fix fail the job. Exceptions only in .trivyignore.yaml, each with a
+      # reason and an expiry. The second DB mirror covers the rate limit of ghcr.io. All three images are
+      # scanned even if one fails, so a run reports everything.
+      - name: Scan the images (CRITICAL or HIGH with a fix fail)
+        run: |
+          status=0
+          for service in catalog booking notification; do
+            trivy image --scanners vuln --severity CRITICAL,HIGH --ignore-unfixed --exit-code 1 \
+              --ignorefile .trivyignore.yaml --no-progress \
+              --db-repository ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2 \
+              --java-db-repository ghcr.io/aquasecurity/trivy-java-db:1,public.ecr.aws/aquasecurity/trivy-java-db:1 \
+              "eventhub-${service}:local" || status=1
+          done
+          exit "$status"
+
   e2e:
     name: e2e
     needs: verify
