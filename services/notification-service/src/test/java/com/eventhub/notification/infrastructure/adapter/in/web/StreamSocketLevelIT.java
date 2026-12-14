@@ -38,10 +38,17 @@ import org.springframework.context.annotation.Import;
  * second user who must not notice, and a client that asks for a stream and leaves before the server
  * subscribes. Buffers are shrunk on both ends; the operating system may round them, so every
  * assertion is about properties (order, isolation, release), never about counts of events.
+ *
+ * <p>{@code subscribe-within} is shortened to 2 s: a client that leaves right away is often only
+ * recovered on Linux by that guard, whose default (15 s) equals the wait of the abandoned-request
+ * test. Well below the wait, the test checks the guard instead of racing it.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = "eventhub.notification.streams.live-buffer-capacity=50")
+    properties = {
+      "eventhub.notification.streams.live-buffer-capacity=50",
+      "eventhub.notification.streams.subscribe-within=2s"
+    })
 @WebTest
 @Import(SmallSocketBuffers.class)
 @Timeout(60)
