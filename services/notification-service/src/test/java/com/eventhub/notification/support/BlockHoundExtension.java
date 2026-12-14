@@ -18,11 +18,13 @@ import reactor.blockhound.BlockHound;
 public final class BlockHoundExtension implements BeforeAllCallback {
 
   private static final String NATIVE_PRNG = "sun.security.provider.NativePRNG$RandomIO";
+  private static final String TIMER_QUEUE =
+      "java.util.concurrent.ScheduledThreadPoolExecutor$DelayedWorkQueue";
 
   static {
     // install(integration) keeps the integrations found by the service loader (Reactor's marks its
     // schedulers as non-blocking); BlockHound.builder() alone would not load them.
-    BlockHound.install(BlockHoundExtension::allowTheDriversNonce);
+    BlockHound.install(BlockHoundExtension::allowKnownShortWaits);
   }
 
   /**
@@ -32,10 +34,25 @@ public final class BlockHoundExtension implements BeforeAllCallback {
    * always ready) and it is the driver's, not ours. Windows has no such class, and naming a class
    * that does not exist disables the whole agent.
    */
-  private static void allowTheDriversNonce(BlockHound.Builder builder) {
+  private static void allowKnownShortWaits(BlockHound.Builder builder) {
     if (existsInTheJdk(NATIVE_PRNG)) {
       builder.allowBlockingCallsInside(NATIVE_PRNG, "implNextBytes");
     }
+    allowTheTimerQueueLock(builder);
+  }
+
+  /**
+   * Scheduling and cancelling a timer (the heartbeat's {@code Flux.interval}, a {@code Mono.delay})
+   * from an event-loop thread takes the lock of the scheduler's delay queue. The lock is held for
+   * microseconds, but when the timer thread has it at that very moment the event loop parks, and
+   * BlockHound raised {@code BlockingOperationError} in the middle of cancelling a stream: its
+   * cleanup stopped half way and the requests that followed on that server got no answer (seen only
+   * in CI, by chance of timing). It is not a wait on anything outside the JVM. Only {@code offer}
+   * and {@code remove} are allowed: any other blocking call still fails.
+   */
+  private static void allowTheTimerQueueLock(BlockHound.Builder builder) {
+    builder.allowBlockingCallsInside(TIMER_QUEUE, "offer");
+    builder.allowBlockingCallsInside(TIMER_QUEUE, "remove");
   }
 
   private static boolean existsInTheJdk(String className) {
