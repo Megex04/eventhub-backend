@@ -68,6 +68,28 @@ final class StallEvidence {
     return folder;
   }
 
+  private static final int MAX_LOGGED = 3;
+  private static final int MAX_CHARS = 90_000;
+  private static final java.util.concurrent.atomic.AtomicInteger LOGGED =
+      new java.util.concurrent.atomic.AtomicInteger();
+
+  /**
+   * The threads of the JVM in the log itself (CI only keeps the test reports, not the evidence
+   * folders), at most {@value #MAX_LOGGED} times per JVM so that a cascade of stalled requests does
+   * not flood it.
+   */
+  static void logThreads(String reason) {
+    if (LOGGED.incrementAndGet() > MAX_LOGGED) {
+      return;
+    }
+    String dump = threads();
+    log.error(
+        "STALL EVIDENCE ({}), {} threads:\n{}",
+        reason,
+        Thread.getAllStackTraces().size(),
+        dump.length() > MAX_CHARS ? dump.substring(0, MAX_CHARS) + "\n[cut]" : dump);
+  }
+
   /** Every thread, whole stack, the main one first. */
   private static String threads() {
     StringBuilder text = new StringBuilder();
