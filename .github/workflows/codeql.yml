@@ -39,6 +39,14 @@ jobs:
           java-version: "21"
           cache: maven
 
+      # setup-java caches ~/.m2/repository but not the Maven distribution that mvnw downloads (~/.m2/wrapper).
+      # Without it every run fetches the zip from Maven Central, which rate-limits (429) when many runs start at once.
+      - name: Cache the Maven wrapper distribution
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/wrapper
+          key: maven-wrapper-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+
       - name: Initialize CodeQL
         uses: github/codeql-action/init@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
