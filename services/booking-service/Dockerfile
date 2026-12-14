@@ -1,7 +1,7 @@
 # Packages the jar already built and verified by Maven (build once, package later): no compilation here.
 # Build context is services/booking-service; see scripts/build-images.sh.
-# Pinned by digest (multi-arch index of eclipse-temurin:21-jre); Dependabot keeps it current.
-ARG JAVA_IMAGE=eclipse-temurin:21-jre@sha256:6685f53f44eb3e4878625c6995e05384066e9d400df2eb18fcc7888740492ec7
+# Pinned by digest (multi-arch index of eclipse-temurin:21-jre-ubi9-minimal: Ubuntu's glibc has an unfixed-in-image HIGH CVE); Dependabot keeps it current.
+ARG JAVA_IMAGE=eclipse-temurin:21-jre-ubi9-minimal@sha256:8ab387409bc527261162095ad1693b463c69380684645da5119d39ee32a36e94
 
 FROM ${JAVA_IMAGE} AS extract
 WORKDIR /build
