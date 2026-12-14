@@ -1,0 +1,56 @@
+# Dependabot (free for public repositories). Minor and patch updates are grouped into one pull request per
+# ecosystem so a week of updates is one review; major updates come alone. Every PR runs the full CI.
+version: 2
+updates:
+  - package-ecosystem: maven
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      maven-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The Boot line and the Spring Cloud release train move together and are raised by hand (CLAUDE.md:
+      # check start.spring.io and ask before a jump of line). Only patch releases of each arrive here.
+      - dependency-name: "org.springframework.boot:spring-boot-starter-parent"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "org.springframework.cloud:spring-cloud-dependencies"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Base images of the services. If the Dependabot log reports no base image (the FROM goes through
+  # ARG JAVA_IMAGE), see docs/security/README.md before touching the Dockerfiles.
+  - package-ecosystem: docker
+    directories:
+      - "/services/catalog-service"
+      - "/services/booking-service"
+      - "/services/notification-service"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      docker-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Postgres, RabbitMQ and Keycloak of docker-compose*.yml, pinned by digest.
+  - package-ecosystem: docker-compose
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 3
+    groups:
+      compose-minor-and-patch:
+        update-types: [minor, patch]

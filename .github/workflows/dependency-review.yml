@@ -1,0 +1,31 @@
+name: Dependency review
+
+# Blocks a pull request that brings in a dependency with a known HIGH or CRITICAL vulnerability.
+# Free for public repositories (it needs the dependency graph, on by default there). Not a required
+# check of `main` at first (docs/security/README.md).
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-review-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dependency-review:
+    name: dependency-review
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Dependency review
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          fail-on-severity: high
+          # No comment in the PR: that would need `pull-requests: write`. The summary is in the job.
+          comment-summary-in-pr: never

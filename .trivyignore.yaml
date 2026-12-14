@@ -1,0 +1,9 @@
+# Exceptions to the image scan (docs/security/README.md). Policy: the scan fails on CRITICAL or HIGH
+# findings that have a fix. An exception needs a reason and an expiry date (`expired_at`, at most 30 days
+# ahead); when it expires the scan fails again. No permanent exceptions.
+#
+# vulnerabilities:
+#   - id: CVE-XXXX-NNNN
+#     statement: "why it does not apply or what is waiting for"
+#     expired_at: 2027-01-31
+vulnerabilities: []

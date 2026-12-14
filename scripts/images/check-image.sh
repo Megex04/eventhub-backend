@@ -44,9 +44,10 @@ done
 size_mb=$(( $(fmt '{{.Size}}') / 1024 / 1024 ))
 [ "$size_mb" -le "$max_mb" ] && ok "size ${size_mb} MB <= ${max_mb} MB" || fail "size ${size_mb} MB exceeds the ${max_mb} MB budget"
 
-# 5. No test, local-config or secret-looking files in the layers.
+# 5. No test, local-config or secret-looking files in the layers. The OS trust stores (public CA certificates,
+#    different on every distribution) are skipped: they are not secrets, and the base image owns them.
 leaks=$(docker run --rm --user 10001:10001 --entrypoint sh "$image" -c '
-  find / -xdev \( -path /proc -o -path /sys \) -prune -o -type f \
+  find / -xdev \( -path /proc -o -path /sys -o -path /etc/pki -o -path /usr/share/pki -o -path /usr/share/gnupg -o -path /etc/ssl \) -prune -o -type f \
     \( -name "*-tests.jar" -o -name ".env" -o -name ".env.*" -o -name "application-local*" -o -name "*.pem" -o -name "*.p12" -o -name "*.jks" -o -name "id_rsa*" \) -print 2>/dev/null
   grep -rIlE "BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|AKIA[0-9A-Z]{16}|ghp_[A-Za-z0-9]{36}" /application 2>/dev/null' )
 [ -z "$leaks" ] && ok "no tests, local config or secret-looking files" || fail "suspicious files in the image: ${leaks}"
