@@ -78,6 +78,9 @@ class StreamLimitsIT extends StreamIT {
 
   @Test
   void should_hold_no_slot_and_report_no_open_stream_when_every_client_has_left() {
+    // The server frees a slot a moment after its client closes, so the streams of the previous test
+    // may still be on the gauge: the starting point is taken once the gauge is at rest.
+    await().atMost(Duration.ofSeconds(10)).until(() -> openStreams() == 0);
     double before = openStreams();
     UUID user = UUID.randomUUID();
     List<SseClient> open = openMany(user, MAX);
