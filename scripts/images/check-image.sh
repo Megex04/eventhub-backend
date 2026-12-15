@@ -12,6 +12,7 @@ max_mb=${MAX_SIZE_MB:-480}
 failures=0
 fail() { echo "FAIL: $*" >&2; failures=$((failures + 1)); }
 ok() { echo "ok:   $*"; }
+compose_image() { sed -n "/^  $1:\$/,/^  [a-z]/s/^ *image: *//p" docker-compose.full.yml | head -n 1; }
 
 docker image inspect "$image" > /dev/null || { echo "image not found: $image" >&2; exit 2; }
 fmt() { docker image inspect "$image" --format "$1"; }
@@ -59,8 +60,12 @@ if [ "${SKIP_RUNTIME:-0}" != "1" ]; then
   cleanup() { docker rm -f "pg-${tag}" "mq-${tag}" "app-${tag}" > /dev/null 2>&1; docker network rm "$net" > /dev/null 2>&1; }
   trap cleanup EXIT
   docker network create "$net" > /dev/null
-  docker run -d --name "pg-${tag}" --network "$net" -e POSTGRES_PASSWORD=check -e POSTGRES_DB="$service" postgres:17@sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9 > /dev/null
-  docker run -d --name "mq-${tag}" --network "$net" -e RABBITMQ_DEFAULT_USER=check -e RABBITMQ_DEFAULT_PASS=check rabbitmq:4@sha256:081a2fa04e33290157429b45fd6ec58ac4ed4007d7851fdc33d9d18f626699d7 > /dev/null
+  # The infrastructure images are the ones of docker-compose.full.yml (pinned by digest and bumped by
+  # Dependabot there), so the start check cannot drift from what the stack really runs.
+  pg_image=$(compose_image postgres)
+  mq_image=$(compose_image rabbitmq)
+  docker run -d --name "pg-${tag}" --network "$net" -e POSTGRES_PASSWORD=check -e POSTGRES_DB="$service" "$pg_image" > /dev/null
+  docker run -d --name "mq-${tag}" --network "$net" -e RABBITMQ_DEFAULT_USER=check -e RABBITMQ_DEFAULT_PASS=check "$mq_image" > /dev/null
   for _ in $(seq 1 30); do docker exec "pg-${tag}" pg_isready -h 127.0.0.1 -U postgres -q 2>/dev/null && break; sleep 1; done
   # The services name their databases after themselves (catalog, booking, notification).
   db=${service%-service}
@@ -81,7 +86,12 @@ if [ "${SKIP_RUNTIME:-0}" != "1" ]; then
     [ "$(docker inspect -f '{{.State.Running}}' "app-${tag}")" = "true" ] || break
     sleep 2
   done
-  if [ "$healthy" = 1 ]; then ok "starts and reports UP on :${mport}"; else fail "did not report UP on :${mport}"; docker logs --tail 15 "app-${tag}" 2>&1 | cut -c1-300 >&2; fi
+  if [ "$healthy" = 1 ]; then ok "starts and reports UP on :${mport}"; else fail "did not report UP on :${mport}"
+    docker logs --tail 15 "app-${tag}" 2>&1 | cut -c1-300 >&2
+    echo "--- RabbitMQ (${mq_image}) ---" >&2
+    docker logs --tail 25 "mq-${tag}" 2>&1 | cut -c1-300 >&2
+    docker inspect -f 'rabbitmq running={{.State.Running}} exit={{.State.ExitCode}}' "mq-${tag}" >&2
+  fi
 fi
 
 [ "$failures" -eq 0 ] && echo "PASS: $image" || { echo "$failures rule(s) failed for $image" >&2; exit 1; }
