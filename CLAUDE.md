@@ -364,7 +364,7 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 
 ## GitHub Actions
 
-- **Permisos minimos:** `permissions: contents: read` a nivel de workflow; cada job eleva solo lo que necesita (`packages: write`, `security-events: write`).
+- **Permisos minimos:** `permissions: contents: read` a nivel de workflow; cada job eleva solo lo que necesita (`packages: write`, `security-events: write`; `publish`, ademas, `attestations: write` e `id-token: write` para firmar las atestaciones).
 - **Acciones fijadas por SHA de commit completo** (con el numero de version en un comentario) y mantenidas por Dependabot. Se verifica la ultima version estable al escribirlas.
 - Prohibido `pull_request_target` y usar secretos en workflows disparados desde forks. Entradas de usuario nunca interpoladas directamente en `run:` (usar variables de entorno).
 - `concurrency` con cancelacion en PR, `timeout-minutes` en todos los jobs, cache de Maven via `setup-java`, `./mvnw -B -ntp`.
