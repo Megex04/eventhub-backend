@@ -1,5 +1,7 @@
 # EventHub
 
+[![CI](https://github.com/Megex04/eventhub-backend/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Megex04/eventhub-backend/actions/workflows/ci.yml)
+
 Plataforma de eventos con microservicios: catalogo, reservas y notificaciones en tiempo real. Proyecto de practica de
 un backend engineer (Java 21, Spring Boot 4.2). Las reglas de trabajo y de arquitectura estan en [`CLAUDE.md`](CLAUDE.md);
 las decisiones, en [`docs/adr`](docs/adr/README.md).
@@ -51,6 +53,39 @@ publicado, proyeccion en booking, reserva, pago, notificacion por SSE, REST y un
 docker compose up -d && ./mvnw -B -DskipTests package && docs/smoke/smoke.sh
 ```
 
+## Como corre el CI
+
+Un solo workflow, [`ci.yml`](.github/workflows/ci.yml), en cada PR y en cada push a `main` (mas CodeQL y dependency review en sus propios workflows). Construye **una vez** y empaqueta despues.
+
+| Job | Que comprueba |
+|---|---|
+| `verify` | `./mvnw verify` de todo el monorepo (unitarios, integracion con Testcontainers, ArchUnit, JaCoCo, Spotless); sube los jars verificados |
+| `contracts` | OpenAPI y JSON Schema de `contracts/` validos |
+| `lint-workflows` | `actionlint` y `shellcheck` (binarios fijados por `sha256`) |
+| `images` | empaqueta los jars en imagenes, reglas estaticas (`check-image.sh`) y Trivy (CRITICAL o HIGH con correccion fallan) |
+| `e2e` | arranque de las tres imagenes y humo de extremo a extremo con el compose completo |
+| `publish` | solo en `main` y en etiquetas `<servicio>-vX.Y.Z`: sube a GHCR con SBOM y atestaciones |
+
+`main` esta protegida por un ruleset (PR obligatorio, merge commit, comprobaciones `verify`, `contracts`, `images` y `lint-workflows`). Detalles, roturas deliberadas y
+ajustes manuales: [`docs/ci`](docs/ci/README.md), [`docs/ci/repo-settings.md`](docs/ci/repo-settings.md) y [`docs/security`](docs/security/README.md).
+
+## Como construir y ejecutar las imagenes
+
+```bash
+./mvnw -B -DskipTests package                 # los jars (una sola compilacion)
+scripts/build-images.sh                       # eventhub-<servicio>:local para los tres (o pasa nombres: catalog booking)
+scripts/images/check-image.sh eventhub-catalog:local   # no root, tamano, etiquetas, base fijada, arranca y responde su health
+docker compose -f docker-compose.full.yml up -d --wait # postgres, rabbitmq, keycloak y los tres servicios
+```
+
+Cada imagen es un jar en capas sobre una base de solo JRE 21 fijada por digest, corre como uid 10001 y recibe `SIGTERM` como proceso 1 (ver
+[ADR 0012](docs/adr/0012-container-images.md)). Las publicadas viven en `ghcr.io/megex04/eventhub-<servicio>` con las etiquetas `sha-<7>` y `main` (o `X.Y.Z` en un release).
+
+```bash
+docker pull ghcr.io/megex04/eventhub-catalog:main     # sin login solo si el paquete es publico
+gh attestation verify oci://ghcr.io/megex04/eventhub-catalog:main --owner megex04   # procedencia (SLSA)
+```
+
 ## Tests
 
 ```bash
@@ -68,4 +103,5 @@ Los tests de integracion arrancan PostgreSQL y RabbitMQ con Testcontainers: nece
 - [`docs/smoke`](docs/smoke/README.md): humo de extremo a extremo y su transcripcion de referencia.
 - [`docs/mutations`](docs/mutations/README.md): mutaciones que prueban que los tests detectan bugs de verdad.
 - [`docs/audit-claude-md.md`](docs/audit-claude-md.md): auditoria del codigo frente a `CLAUDE.md`.
+- [`docs/ci`](docs/ci/README.md) y [`docs/security`](docs/security/README.md): CI, ruleset, cadena de suministro.
 - `docs/prompts`: prompts por hito.

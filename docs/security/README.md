@@ -12,7 +12,7 @@ Todo lo de aqui es **gratis** porque el repositorio es **publico** (regla de COS
 | Analisis estatico | CodeQL (`java-kotlin`) | `codeql.yml` | En PR, en `main` y semanal |
 | Secretos | Secret scanning con proteccion de push | ajuste del repositorio (activo) | Bloquea el push que contiene un secreto conocido |
 | Acciones de GitHub | Fijadas por SHA de commit completo | todos los workflows | Dependabot las mantiene |
-| SBOM y procedencia de imagenes | CycloneDX + atestacion | hito D5 (publicacion) | Aun no |
+| SBOM y procedencia de imagenes | CycloneDX (Trivy) + `actions/attest` | job `publish` de `ci.yml` | Atestaciones empujadas a GHCR y verificadas en el propio job |
 
 ## Por que Trivy es un binario y no `trivy-action`
 
