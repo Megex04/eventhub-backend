@@ -33,13 +33,13 @@
     <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
     <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
     <!-- 7.16+ is required for the Spring Boot 4 / Jackson 3 generator options (useSpringBoot4, useJackson3). -->
-    <openapi-generator-maven-plugin.version>7.27.0</openapi-generator-maven-plugin.version>
+    <openapi-generator-maven-plugin.version>7.28.0</openapi-generator-maven-plugin.version>
     <archunit.version>1.5.1</archunit.version>
     <openapi-request-validator.version>3.0.0</openapi-request-validator.version>
     <!-- Not in the Boot or Reactor BOM; latest release on Maven Central (checked 2026-11-27). -->
     <blockhound.version>1.0.19.RELEASE</blockhound.version>
     <!-- Transitive of r2dbc-postgresql (SCRAM auth). 3.2 has CVE-2026-53712 (HIGH), fixed in 3.3; drop the pins once the Boot BOM or the driver brings >= 3.3. -->
-    <scram.version>3.3</scram.version>
+    <scram.version>3.4</scram.version>
   </properties>
 
   <dependencyManagement>
