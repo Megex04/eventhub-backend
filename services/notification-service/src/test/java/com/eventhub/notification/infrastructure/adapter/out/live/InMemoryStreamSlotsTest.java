@@ -137,6 +137,15 @@ class InMemoryStreamSlotsTest {
   }
 
   @Test
+  void should_give_the_slot_back_when_the_subscriber_cancels_before_asking_for_it() {
+    // A client that leaves while its request is being set up cancels after the slot was counted and
+    // before anybody received it: with nobody holding it, nobody would ever release it.
+    StepVerifier.create(slots.acquire(USER), 0).thenCancel().verify();
+
+    assertThat(slots.totalActive()).isZero();
+  }
+
+  @Test
   void should_require_a_positive_limit_when_it_is_created() {
     assertThatThrownBy(() -> new InMemoryStreamSlots(0))
         .isInstanceOf(IllegalArgumentException.class);
