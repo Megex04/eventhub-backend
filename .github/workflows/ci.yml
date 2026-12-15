@@ -7,6 +7,8 @@ on:
   pull_request:
   push:
     branches: [main]
+    # `<service>-vX.Y.Z` publishes that service alone with the version as a tag (job `publish`).
+    tags: ["catalog-v*", "booking-v*", "notification-v*"]
   workflow_dispatch:
 
 permissions:
@@ -354,3 +356,149 @@ jobs:
       - name: Tear down the stack
         if: always()
         run: docker compose -f docker-compose.full.yml down -v
+
+  # Which images `publish` builds: the three on a push to main, the one named by the tag on `<service>-vX.Y.Z`.
+  # The tag is user input: it reaches the script as an environment variable and is matched against a strict
+  # pattern, never interpolated into `run:`.
+  plan:
+    name: plan
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.matrix.outputs.matrix }}
+    steps:
+      - id: matrix
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            pattern='^(catalog|booking|notification)-v([0-9]+\.[0-9]+\.[0-9]+)$'
+            [[ "$REF_NAME" =~ $pattern ]] || { echo "::error::tag '$REF_NAME' is not <service>-vX.Y.Z"; exit 1; }
+            matrix=$(printf '{"include":[{"service":"%s","version":"%s"}]}' "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}")
+          else
+            matrix='{"include":[{"service":"catalog","version":""},{"service":"booking","version":""},{"service":"notification","version":""}]}'
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  # Publishes to GHCR with the ephemeral GITHUB_TOKEN (no secret of ours). The only job with elevated permissions:
+  # packages (push), attestations and id-token (the OIDC token Sigstore signs the attestations with). It repackages
+  # the jars `verify` built and runs the static image rules again just before the upload; the start-up check ran
+  # in `e2e`, which this job waits for.
+  publish:
+    name: publish (${{ matrix.service }})
+    needs: [verify, contracts, images, e2e, plan]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      attestations: write
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    env:
+      SERVICE: ${{ matrix.service }}
+      VERSION: ${{ matrix.version }}
+      REF_TYPE: ${{ github.ref_type }}
+      SKIP_MAVEN: "1"
+      IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download the verified jars
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: service-jars
+          path: .
+
+      - name: Build the image and check it again
+        run: |
+          [ -n "$VERSION" ] && export IMAGE_VERSION="$VERSION"
+          scripts/build-images.sh "$SERVICE"
+          SKIP_RUNTIME=1 scripts/images/check-image.sh "eventhub-${SERVICE}:local"
+
+      - name: Push the image
+        id: push
+        env:
+          GITHUB_TOKEN_FOR_GHCR: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          OWNER: ${{ github.repository_owner }}
+          SHA: ${{ github.sha }}
+        run: |
+          image="ghcr.io/${OWNER,,}/eventhub-${SERVICE}"
+          tags=("sha-${SHA::7}")
+          if [ "$REF_TYPE" = "tag" ]; then tags+=("$VERSION"); else tags+=("main"); fi
+          echo "$GITHUB_TOKEN_FOR_GHCR" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          for tag in "${tags[@]}"; do
+            docker tag "eventhub-${SERVICE}:local" "${image}:${tag}"
+            docker push "${image}:${tag}"
+          done
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "${image}:${tags[0]}")
+          digest=${digest##*@}
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || { echo "::error::no digest after the push"; exit 1; }
+          {
+            echo "image=${image}"
+            echo "digest=${digest}"
+          } >> "$GITHUB_OUTPUT"
+          {
+            echo "### ${SERVICE}"
+            echo '```'
+            echo "${image}@${digest}"
+            printf '%s\n' "${tags[@]/#/${image}:}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Same pinned, checksum-verified binary as in `images`.
+      - name: Install Trivy (pinned, checksum verified)
+        env:
+          TRIVY_VERSION: "0.77.0"
+          TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          curl -fsSL -o "$RUNNER_TEMP/trivy.tar.gz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  ${RUNNER_TEMP}/trivy.tar.gz" | sha256sum --check --strict
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/tools" trivy
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      - name: Generate the SBOM (CycloneDX)
+        run: |
+          trivy image --format cyclonedx --no-progress --output "$RUNNER_TEMP/sbom.cdx.json" \
+            --db-repository ghcr.io/aquasecurity/trivy-db:2,public.ecr.aws/aquasecurity/trivy-db:2 \
+            --java-db-repository ghcr.io/aquasecurity/trivy-java-db:1,public.ecr.aws/aquasecurity/trivy-java-db:1 \
+            "eventhub-${SERVICE}:local"
+          test -s "$RUNNER_TEMP/sbom.cdx.json"
+
+      # Without a predicate, actions/attest records the build provenance (SLSA) of the image.
+      - name: Attest the build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+          create-storage-record: false
+
+      - name: Attest the SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          sbom-path: ${{ runner.temp }}/sbom.cdx.json
+          push-to-registry: true
+          create-storage-record: false
+
+      # What a consumer would run: both attestations must verify against the image that was just pushed.
+      - name: Verify the attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ${{ steps.push.outputs.image }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          gh attestation verify "oci://${IMAGE}@${DIGEST}" --owner "$OWNER"
+          gh attestation verify "oci://${IMAGE}@${DIGEST}" --owner "$OWNER" --predicate-type https://cyclonedx.org/bom

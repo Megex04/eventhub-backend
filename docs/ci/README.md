@@ -34,6 +34,24 @@ Las imagenes de infraestructura del compose estan fijadas por digest. El job `e2
 descargas de Docker Hub); nunca de tests. Si el limite de Docker Hub se vuelve habitual, la salida es un espejo de las imagenes oficiales: configurar el demonio con
 `registry-mirrors: ["https://mirror.gcr.io"]` antes del `pull` (cache publica de Google para imagenes oficiales de Docker Hub) o publicar copias propias en GHCR.
 
+## Publicacion de imagenes en GHCR (job `publish`)
+
+- **Cuando:** en cada push a `main` (las tres imagenes) y en una etiqueta `<servicio>-vX.Y.Z` (solo ese servicio). El job `plan` decide la matriz; la etiqueta se valida con un patron
+  estricto (`catalog|booking|notification`, version `X.Y.Z`) y llega al script por `env`, nunca interpolada en `run:`. `publish` espera a `verify`, `contracts`, `images` y `e2e`.
+- **Credencial:** solo el `GITHUB_TOKEN` efimero. `publish` es el unico job con permisos elevados: `packages: write`, `attestations: write` (guardar la atestacion) e `id-token: write`
+  (el token OIDC con el que Sigstore firma). Ningun secreto nuevo.
+- **Etiquetas:** `ghcr.io/<owner en minusculas>/eventhub-<servicio>:sha-<7 caracteres>` y `:main`; en una etiqueta de release, `:sha-...` y `:X.Y.Z` (sin `main`).
+  El resumen del job muestra la referencia por digest, que es la que hay que usar para desplegar.
+- **Cadena de suministro:** SBOM CycloneDX generado con el Trivy fijado y atestacion de procedencia (SLSA) mas atestacion del SBOM, ambas empujadas al registro. El propio job las
+  **verifica** con `gh attestation verify` contra la imagen recien subida. Un consumidor hace lo mismo:
+  `gh attestation verify oci://ghcr.io/<owner>/eventhub-<servicio>@sha256:<digest> --owner <owner>`.
+- **Visibilidad (paso manual, una sola vez):** un paquete nuevo de GHCR nace **privado** aunque el repositorio sea publico. Tras la primera publicacion, en
+  *Packages > eventhub-<servicio> > Package settings* hay que **cambiar la visibilidad a publica** (y comprobar que esta enlazado al repositorio). Hecho eso, `docker pull` no necesita
+  credenciales; mientras sea privado exige `docker login ghcr.io` con un token con `read:packages`. El humo y `kind load` no dependen de esto (usan imagenes locales).
+- **Retencion (propuesta, sin automatizar):** GHCR no borra nada solo. Se conservan para siempre las versiones `X.Y.Z`; las `sha-*` y `main` se pueden podar a mano cuando el
+  almacenamiento moleste (los paquetes publicos de un repositorio publico no cuentan contra ninguna cuota). Si se automatiza, un workflow programado con
+  `actions/delete-package-versions` que borre `sha-*` de mas de 30 dias y conserve las 10 mas recientes; quedaria como decision aparte.
+
 ## Workflows con `schedule`
 
 Cuando se anada la ejecucion semanal (D4): **GitHub desactiva los workflows programados tras 60 dias sin actividad en el repositorio**; hay que reactivarlos a mano desde la pestana
