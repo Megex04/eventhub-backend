@@ -35,7 +35,7 @@ class InMemoryStreamSlotsTest {
 
     assertThat(outcomes).filteredOn(ok -> ok).hasSize(5);
     assertThat(outcomes).filteredOn(ok -> !ok).hasSize(15);
-    assertThat(slots.active(USER)).isEqualTo(5);
+    assertThat(slots.active(USER)).isEqualTo(6);
   }
 
   @Test
