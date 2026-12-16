@@ -18,6 +18,8 @@ ADR nuevo**; no se reescribe para que parezca que siempre fue asi.
 | [0011](0011-stream-token-expiry-and-reconnection.md) | Stream SSE: caducidad del token, reconexion, orden de apagado y limite de una instancia | notification | aceptada; el escalado a varias instancias **no esta decidido** |
 | [0012](0012-container-images.md) | Imagenes de contenedor: jar en capas, base de solo JRE fijada por digest, usuario no root y apagado ordenado | todos | aceptada |
 | [0013](0013-ci-cd-and-supply-chain.md) | CI/CD y cadena de suministro: permisos minimos, acciones y herramientas fijadas, GHCR con atestaciones, ruleset | repositorio | aceptada |
+| [0014](0014-local-kubernetes-zero-cost.md) | Costo cero y Kubernetes local (kind) en lugar de nube | repositorio | aceptada |
+| [0015](0015-kustomize.md) | Kustomize en lugar de Helm para los manifiestos | `k8s/` | aceptada |
 
 Los ADR 0009 a 0011 forman una cadena: el cursor y el escritor unico (0009) son lo que hace correcta la reanudacion del
 stream (0011) y lo que obliga a que el consumidor tenga `concurrency 1` (0010).

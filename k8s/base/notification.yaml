@@ -1,0 +1,85 @@
+# Single instance by design (ADR 0011): the live SSE broadcast is in memory and the cursor needs one writer (ADR 0009), so replicas stay 1 and
+# the strategy is Recreate: two pods must never overlap, not even during a rollout.
+# Grace period: the graceful shutdown waits up to 20 s per phase (timeout-per-shutdown-phase) after the 5 s preStop that lets the Service stop
+# sending traffic first.
+apiVersion: v1
+kind: Service
+metadata:
+  name: notification
+  namespace: eventhub
+spec:
+  selector: {app: notification}
+  ports:
+    - {name: http, port: 8084}
+    - {name: management, port: 8085}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification
+  namespace: eventhub
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: notification}
+  template:
+    metadata:
+      labels: {app: notification}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 45
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: notification
+          image: eventhub-notification:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: http, containerPort: 8084}
+            - {name: management, containerPort: 8085}
+          envFrom:
+            - configMapRef: {name: eventhub-config}
+          env:
+            - {name: DB_URL, value: jdbc:postgresql://postgres:5432/notification}
+            - {name: R2DBC_URL, value: r2dbc:postgresql://postgres:5432/notification}
+            - name: DB_USER
+              valueFrom: {secretKeyRef: {name: eventhub-db, key: DB_USER}}
+            - name: DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: eventhub-db, key: DB_PASSWORD}}
+            - name: RABBITMQ_USER
+              valueFrom: {secretKeyRef: {name: eventhub-rabbitmq, key: RABBITMQ_USER}}
+            - name: RABBITMQ_PASSWORD
+              valueFrom: {secretKeyRef: {name: eventhub-rabbitmq, key: RABBITMQ_PASSWORD}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          lifecycle:
+            preStop:
+              sleep: {seconds: 5}
+          resources:
+            requests: {memory: 352Mi, cpu: 100m}
+            limits: {memory: 576Mi}
+          # Spring starts slowly on a loaded machine: a generous startup probe (5 min) holds the other probes back until it passes.
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: management}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: management}
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: management}
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}

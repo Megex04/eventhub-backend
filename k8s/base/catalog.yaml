@@ -1,0 +1,75 @@
+# Start it LAST: the consumers (booking, notification) declare their queues at start-up and earlier events are not resent, so scripts/k8s/up.sh
+# waits for their rollouts before this one. Management shares the server port (8081) in every profile.
+apiVersion: v1
+kind: Service
+metadata:
+  name: catalog
+  namespace: eventhub
+spec:
+  selector: {app: catalog}
+  ports:
+    - {name: http, port: 8081}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: catalog
+  namespace: eventhub
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: catalog}
+  template:
+    metadata:
+      labels: {app: catalog}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: catalog
+          image: eventhub-catalog:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: http, containerPort: 8081}
+          envFrom:
+            - configMapRef: {name: eventhub-config}
+          env:
+            - {name: DB_URL, value: jdbc:postgresql://postgres:5432/catalog}
+            - name: DB_USER
+              valueFrom: {secretKeyRef: {name: eventhub-db, key: DB_USER}}
+            - name: DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: eventhub-db, key: DB_PASSWORD}}
+            - name: RABBITMQ_USER
+              valueFrom: {secretKeyRef: {name: eventhub-rabbitmq, key: RABBITMQ_USER}}
+            - name: RABBITMQ_PASSWORD
+              valueFrom: {secretKeyRef: {name: eventhub-rabbitmq, key: RABBITMQ_PASSWORD}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {memory: 400Mi, cpu: 100m}
+            limits: {memory: 640Mi}
+          # Spring starts slowly on a loaded machine: a generous startup probe (5 min) holds the other probes back until it passes.
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: http}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: http}
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}

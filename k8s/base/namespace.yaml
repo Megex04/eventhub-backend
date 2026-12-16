@@ -1,0 +1,9 @@
+# Pod Security `restricted` for the whole namespace: the three apps and the third-party components are written to satisfy it
+# (non-root, no privilege escalation, all capabilities dropped, RuntimeDefault seccomp). A component that cannot must say why in its own manifest.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: eventhub
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest

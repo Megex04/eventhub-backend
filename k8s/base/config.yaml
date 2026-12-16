@@ -1,0 +1,16 @@
+# Non-secret settings shared by the apps. The credentials are NOT here: they live in Secrets that scripts/k8s/up.sh creates at deploy
+# time with development values (never committed): `eventhub-db` (DB_USER, DB_PASSWORD), `eventhub-rabbitmq` (RABBITMQ_USER,
+# RABBITMQ_PASSWORD) and `eventhub-keycloak` (KC_BOOTSTRAP_ADMIN_USERNAME, KC_BOOTSTRAP_ADMIN_PASSWORD).
+# Two ConfigMaps are also created by up.sh from files that already live in the repository (single source, no copies):
+# `postgres-init` (docker/postgres/*.sql) and `keycloak-realm` (docker/keycloak/eventhub-realm.json).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: eventhub-config
+  namespace: eventhub
+data:
+  RABBITMQ_HOST: rabbitmq
+  # The token `iss` is the URL the client used to reach Keycloak, so the issuer is the EXTERNAL one (the overlays set the real host);
+  # the signing keys are fetched inside the cluster.
+  OIDC_ISSUER_URI: http://keycloak.localtest.me:8080/realms/eventhub
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/eventhub/protocol/openid-connect/certs

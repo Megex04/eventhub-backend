@@ -19,3 +19,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Pinned local tools (kind), downloaded by hand; see docs/k8s
+/.tools/
