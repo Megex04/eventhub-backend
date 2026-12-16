@@ -1,0 +1,78 @@
+# SPRING_PROFILES_ACTIVE=dev as in the compose: without a real payment gateway only local, dev and test start (simulated gateway); a production
+# profile must fail to start. Actuator is on its own port (8083), away from the API.
+apiVersion: v1
+kind: Service
+metadata:
+  name: booking
+  namespace: eventhub
+spec:
+  selector: {app: booking}
+  ports:
+    - {name: http, port: 8082}
+    - {name: management, port: 8083}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: booking
+  namespace: eventhub
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: booking}
+  template:
+    metadata:
+      labels: {app: booking}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: booking
+          image: eventhub-booking:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: http, containerPort: 8082}
+            - {name: management, containerPort: 8083}
+          envFrom:
+            - configMapRef: {name: eventhub-config}
+          env:
+            - {name: DB_URL, value: jdbc:postgresql://postgres:5432/booking}
+            - {name: SPRING_PROFILES_ACTIVE, value: dev}
+            - name: DB_USER
+              valueFrom: {secretKeyRef: {name: eventhub-db, key: DB_USER}}
+            - name: DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: eventhub-db, key: DB_PASSWORD}}
+            - name: RABBITMQ_USER
+              valueFrom: {secretKeyRef: {name: eventhub-rabbitmq, key: RABBITMQ_USER}}
+            - name: RABBITMQ_PASSWORD
+              valueFrom: {secretKeyRef: {name: eventhub-rabbitmq, key: RABBITMQ_PASSWORD}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {memory: 400Mi, cpu: 100m}
+            limits: {memory: 640Mi}
+          # Spring starts slowly on a loaded machine: a generous startup probe (5 min) holds the other probes back until it passes.
+          startupProbe:
+            httpGet: {path: /actuator/health/liveness, port: management}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /actuator/health/readiness, port: management}
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: {path: /actuator/health/liveness, port: management}
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {}
