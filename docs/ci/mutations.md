@@ -5,7 +5,7 @@ indicado falla por la razon esperada y se descarta la rama. Los resultados se an
 
 | # | Mutacion | Job que debe fallar | Razon esperada | Resultado |
 |---|---|---|---|---|
-| 1 | Un test existente con `assertThat(...).isEqualTo(<valor equivocado>)` | `verify` | fallo de un test en surefire | pendiente |
+| 1 | Un test existente con `assertThat(...).isEqualTo(<valor equivocado>)` | `verify` | fallo de un test en surefire | **2026-12-16**, PR #18 (cerrado sin fusionar): `verify` en rojo (`expected: 6 but was: 5`), el resto en verde o saltado, `mergeStateStatus=BLOCKED` y `gh pr merge` rechazado por la politica de la rama base |
 | 2 | Quitar un espacio de sangria en un `.java` (violacion de Spotless) | `verify` | `spotless:check` | pendiente |
 | 3 | Romper el YAML de `contracts/openapi/catalog-api.yaml` (por ejemplo, un `$ref` a un esquema inexistente) | `contracts` | `openapi-spec-validator` | pendiente |
 | 3b | Editar a mano un esquema de `contracts/events/` sin regenerar (o crear un fichero nuevo en esa carpeta) | `contracts` | `git diff --exit-code` / `git status --porcelain` | pendiente |
