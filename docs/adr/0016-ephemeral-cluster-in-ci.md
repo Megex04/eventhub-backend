@@ -27,6 +27,11 @@ Los manifiestos de `k8s/` solo valen si se despliegan de verdad: probes, `securi
 - ingress-nginx esta retirado y se usa congelado (`k8s/vendor/`, ADR 0014): aceptable en un cluster que dura minutos y no escucha fuera del runner.
 - No hay un segundo cluster ni entorno: un fallo solo aqui es del manifiesto o del entorno de Linux, y se trata como en D3 (se para y se cuenta antes de corregir).
 
+## Aprendido al probarlo
+
+- **Un pod de controlador listo no es un webhook de admision listo.** La primera mutacion (PR #24) puso `k8s-e2e` en rojo, pero por `failed calling webhook "validate.nginx.ingress.kubernetes.io"` al aplicar los Ingress, no por la probe rota: un rojo por la razon equivocada no prueba nada y el job podia fallar con codigo sano. `scripts/k8s/up.sh` ahora pregunta al propio webhook (dry run en servidor, 120 s como maximo) antes de aplicar nada con Ingress (PR #25). La mutacion se repitio y fallo por `deployment/catalog` (`docs/ci/mutations.md`, nº 8).
+- Una mutacion solo cuenta si falla **por la razon esperada**: se lee el motivo del rojo, no solo el color.
+
 ## Alternativas descartadas
 
 - Un cluster persistente (auto-hospedado o en la nube): coste y estado compartido.
