@@ -1,7 +1,7 @@
 # Kubernetes local (kind + Kustomize)
 
 Manifiestos planos de EventHub para un cluster **kind** de un nodo. Opcional: Docker Compose sigue siendo la forma normal de trabajar, y **Compose y kind no se ejecutan a la vez**
-(memoria). Decisiones: [ADR 0014](../docs/adr/0014-local-kubernetes-zero-cost.md) y [ADR 0015](../docs/adr/0015-kustomize.md). El cluster se crea y se despliega con `scripts/k8s/up.sh` (K2); el job de CI es la parte B de K2.
+(memoria). Decisiones: [ADR 0014](../docs/adr/0014-local-kubernetes-zero-cost.md) y [ADR 0015](../docs/adr/0015-kustomize.md). El cluster se crea y se despliega con `scripts/k8s/up.sh` (K2); el job `k8s-e2e` de CI (cluster efimero, ADR 0016) usa los mismos scripts.
 
 ```
 k8s/base/             namespace (Pod Security restricted), config, y un manifiesto por componente

@@ -20,6 +20,7 @@ ADR nuevo**; no se reescribe para que parezca que siempre fue asi.
 | [0013](0013-ci-cd-and-supply-chain.md) | CI/CD y cadena de suministro: permisos minimos, acciones y herramientas fijadas, GHCR con atestaciones, ruleset | repositorio | aceptada |
 | [0014](0014-local-kubernetes-zero-cost.md) | Costo cero y Kubernetes local (kind) en lugar de nube | repositorio | aceptada |
 | [0015](0015-kustomize.md) | Kustomize en lugar de Helm para los manifiestos | `k8s/` | aceptada |
+| [0016](0016-ephemeral-cluster-in-ci.md) | Cluster kind efimero por ejecucion en CI (`k8s-e2e`), binario fijado por `sha256` | repositorio | aceptada |
 
 Los ADR 0009 a 0011 forman una cadena: el cursor y el escritor unico (0009) son lo que hace correcta la reanudacion del
 stream (0011) y lo que obliga a que el consumidor tenga `concurrency 1` (0010).

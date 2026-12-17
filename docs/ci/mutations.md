@@ -13,5 +13,6 @@ indicado falla por la razon esperada y se descarta la rama. Los resultados se an
 | 5 | Un `run:` con `${{ github.event.pull_request.title }}` interpolado, o una clave desconocida en el workflow | `lint-workflows` | `actionlint` | pendiente |
 | 6 | Quitar el `exit 1` que acompana al `cd "$(dirname "$0")/.."` de un script `.sh` (SC2164, nivel warning) | `lint-workflows` | `shellcheck` | pendiente |
 | 7 | Cambiar el puerto `jwk-set-uri` del compose a uno inexistente | `e2e` | `iss-check.sh` o el humo | pendiente |
+| 8 | En `k8s/base/catalog.yaml`, apuntar la `readinessProbe` a `/actuator/health/inexistente` | `k8s-e2e` | `up.sh`: `deployment/catalog` no llega a estar listo (`rollout status` agota su plazo) | pendiente |
 
 Importante: la mutacion 1 (y la prueba final de D6) tambien comprueba que, con el ruleset activo, **el merge queda bloqueado** por la comprobacion requerida.

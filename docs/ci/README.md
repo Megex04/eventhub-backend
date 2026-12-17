@@ -28,6 +28,15 @@ saltado como exito, asi que un filtro dejaria pasar un cambio sin comprobarlo.
 - `scripts/ci/summary.py` escribe los totales de tests y la cobertura en el resumen del job y **no oculta nada**: si un modulo no reporta tests, si no hay ningun informe o si los
   informes traen fallos, imprime un `WARNING` y sale con 1 (el paso se pone rojo aunque Maven haya dicho verde).
 
+## Job `k8s-e2e` (cluster kind efimero)
+
+Despliega las mismas imagenes que `e2e` en un cluster kind creado para la ejecucion y lo destruye siempre al final (ADR 0016). **No es una comprobacion requerida** del ruleset todavia: se anade
+(`REQUIRED_CHECKS="verify contracts images lint-workflows k8s-e2e" scripts/repo/protect-main.sh`) cuando lleve un tiempo estable.
+
+- kind es el binario de la release (`0.33.0`) con su `sha256` escrito en el workflow; la imagen del nodo, un digest en `k8s/kind/cluster.yaml`. Para actualizarlos: version nueva, suma nueva (`kind-linux-amd64.sha256sum`) y un PR.
+- Usa `scripts/k8s/up.sh ci` y `SMOKE_TARGET=k8s docs/smoke/smoke.sh`, los mismos que en local. Si falla sube `k8s-e2e-diagnostics` (recursos, eventos, `describe` y logs de cada pod, actuales y anteriores, e ingress), con los tokens redactados, 7 dias.
+- Como `e2e`, descarga imagenes de Docker Hub y Quay dentro del cluster: un limite de descargas es un fallo de entorno, no del codigo.
+
 ## Docker Hub y el reintento del `docker pull`
 
 Las imagenes de infraestructura del compose estan fijadas por digest. El job `e2e` hace **un unico reintento, solo del `docker compose pull`** (fallos de red del registro o limite de
