@@ -2,7 +2,7 @@ name: CI
 
 # Required checks of `main` (ruleset): verify, contracts, images, lint-workflows, e2e. Job names are part of that
 # contract: renaming one detaches it from the ruleset. No path filters on purpose: a skipped required check would
-# be reported as passed. See docs/ci/README.md.
+# be reported as passed. `k8s-e2e` is NOT required yet (it is added once it has been stable for a while). See docs/ci/README.md.
 on:
   pull_request:
   push:
@@ -356,6 +356,133 @@ jobs:
       - name: Tear down the stack
         if: always()
         run: docker compose -f docker-compose.full.yml down -v
+
+  # The same images and the same smoke as `e2e`, on an EPHEMERAL kind cluster created for this run and destroyed at the end (ADR 0016): it proves the
+  # manifests in k8s/ (probes, securityContext, ordered rollout, ingress, token issuer) and not only the images. NOT a required check yet: it is added
+  # to the ruleset once it has been stable for a while. kind is a release binary pinned by version and sha256; images are loaded into the node, no registry.
+  k8s-e2e:
+    name: k8s-e2e
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SKIP_MAVEN: "1"
+      IMAGE_SOURCE: ${{ github.server_url }}/${{ github.repository }}
+      IMAGE_TAG: ci
+      # The cluster is destroyed by the last step, not by the smoke.
+      SMOKE_KEEP_UP: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # smoke.sh parses JSON with `python`, which the bare runner image does not provide as a command.
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+
+      - name: Download the verified jars
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: service-jars
+          path: .
+
+      - name: The jars are where build-images.sh looks for them
+        run: |
+          find services -path '*/target/*-service-*.jar' -ls
+          test "$(find services -path '*/target/*-service-*.jar' ! -name '*-sources.jar' ! -name '*-tests.jar' | wc -l)" -eq 3
+
+      - name: Build the three images (tag ci)
+        run: scripts/build-images.sh
+
+      # The checksum is the one of the release asset (kind-linux-amd64.sha256sum), written here: it does not move with the download.
+      - name: Install kind (pinned, checksum verified)
+        env:
+          KIND_VERSION: "0.33.0"
+          KIND_SHA256: aee6151561422756b764a4ae28e7f44cda5af5a9eead3cc9985112b1de8d8e0d
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools"
+          curl -fsSL -o "$RUNNER_TEMP/tools/kind" \
+            "https://github.com/kubernetes-sigs/kind/releases/download/v${KIND_VERSION}/kind-linux-amd64"
+          echo "${KIND_SHA256}  ${RUNNER_TEMP}/tools/kind" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/tools/kind"
+          echo "$RUNNER_TEMP/tools" >> "$GITHUB_PATH"
+
+      # localtest.me resolves to 127.0.0.1 through public DNS; the hosts file keeps the job independent of it.
+      - name: Make the cluster host names resolve locally
+        run: echo "127.0.0.1 keycloak.localtest.me api.localtest.me" | sudo tee -a /etc/hosts
+
+      - name: Create the cluster and deploy (overlay ci)
+        timeout-minutes: 15
+        run: scripts/k8s/up.sh ci
+
+      - name: End-to-end smoke (SMOKE_TARGET=k8s)
+        id: smoke
+        timeout-minutes: 10
+        env:
+          SMOKE_TARGET: k8s
+        run: |
+          touch "$RUNNER_TEMP/smoke-started"
+          started=$SECONDS
+          docs/smoke/smoke.sh
+          echo "smoke_seconds=$((SECONDS - started))" >> "$GITHUB_OUTPUT"
+
+      - name: Smoke summary
+        if: always()
+        env:
+          SMOKE_SECONDS: ${{ steps.smoke.outputs.smoke_seconds }}
+        run: |
+          {
+            echo "## k8s-e2e"
+            echo "Smoke duration: ${SMOKE_SECONDS:-n/a} s"
+            echo '```'
+            latest=""
+            if [ -f "$RUNNER_TEMP/smoke-started" ]; then
+              latest=$(find docs/smoke/transcripts -name 'smoke-*.txt' -newer "$RUNNER_TEMP/smoke-started" -printf '%T@ %p\n' | sort -n | tail -n 1 | cut -d' ' -f2-)
+            fi
+            if [ -n "$latest" ]; then
+              grep -hE "the pod took|latency:|MiB$" "$latest" || true
+            else
+              echo "no transcript for this run"
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Collect diagnostics on failure
+        if: failure()
+        run: |
+          mkdir -p k8s-diagnostics/logs
+          kc() { kubectl --context kind-eventhub "$@"; }
+          kc get pods,svc,ingress,statefulset,deployment -A -o wide > k8s-diagnostics/resources.txt || true
+          kc get events -A --sort-by=.lastTimestamp > k8s-diagnostics/events.txt || true
+          kc -n eventhub describe pods > k8s-diagnostics/describe.txt || true
+          for pod in $(kc -n eventhub get pods -o name 2> /dev/null); do
+            name=${pod#pod/}
+            kc -n eventhub logs "$pod" --all-containers --timestamps > "k8s-diagnostics/logs/${name}.log" 2>&1 || true
+            kc -n eventhub logs "$pod" --all-containers --timestamps --previous > "k8s-diagnostics/logs/${name}.previous.log" 2>&1 || true
+          done
+          kc -n ingress-nginx logs deploy/ingress-nginx-controller --timestamps > k8s-diagnostics/logs/ingress-nginx.log 2>&1 || true
+          docker stats --no-stream -a > k8s-diagnostics/stats.txt || true
+          cp -R docs/smoke/transcripts k8s-diagnostics/ || true
+
+      - name: Redact tokens from the diagnostics
+        id: jwt-scan-diagnostics
+        if: failure()
+        run: scripts/ci/redact-jwt.sh k8s-diagnostics
+
+      - name: Upload diagnostics on failure
+        if: failure() && steps.jwt-scan-diagnostics.outcome != 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: k8s-e2e-diagnostics
+          path: k8s-diagnostics/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # Always, whatever happened: a cluster must not outlive its run.
+      - name: Destroy the cluster
+        if: always()
+        run: scripts/k8s/down.sh
 
   # Which images `publish` builds: the three on a push to main, the one named by the tag on `<service>-vX.Y.Z`.
   # The tag is user input: it reaches the script as an environment variable and is matched against a strict
