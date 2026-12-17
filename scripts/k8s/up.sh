@@ -56,6 +56,21 @@ done
 say "ingress-nginx (vendored, pinned)"
 kc apply -f k8s/vendor/ingress-nginx-v1.15.1.yaml > /dev/null
 kc -n ingress-nginx wait --for=condition=ready pod --selector=app.kubernetes.io/component=controller --timeout=180s
+# A ready controller pod is not a ready admission webhook: applying an Ingress right away can fail with "failed calling webhook". Ask the webhook itself (server-side dry run) until it answers.
+webhook_ready=0
+for _ in $(seq 1 60); do
+  if kc apply --dry-run=server -f - > /dev/null 2>&1 << 'EOF_INGRESS'
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata: {name: webhook-probe, namespace: default}
+spec:
+  ingressClassName: nginx
+  rules: [{host: probe.localtest.me, http: {paths: [{path: /, pathType: Prefix, backend: {service: {name: probe, port: {number: 80}}}}]}}]
+EOF_INGRESS
+  then webhook_ready=1; break; fi
+  sleep 2
+done
+[ "$webhook_ready" -eq 1 ] || { echo "the ingress-nginx admission webhook did not answer within 120 s" >&2; exit 1; }
 
 say "Namespace and development secrets"
 kc apply -f k8s/base/namespace.yaml > /dev/null
