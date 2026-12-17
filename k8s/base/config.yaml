@@ -8,9 +8,13 @@ kind: ConfigMap
 metadata:
   name: eventhub-config
   namespace: eventhub
+  labels: {eventhub.io/tier: platform}
 data:
   RABBITMQ_HOST: rabbitmq
   # The token `iss` is the URL the client used to reach Keycloak, so the issuer is the EXTERNAL one (the overlays set the real host);
   # the signing keys are fetched inside the cluster.
   OIDC_ISSUER_URI: http://keycloak.localtest.me:8080/realms/eventhub
+  # The public URL Keycloak announces (its KC_HOSTNAME). Keep it equal to the issuer above without the /realms/... path: Keycloak builds the token `iss`
+  # from it, because behind the ingress the forwarded port is the controller's own (80), not the 8080 the client used.
+  KEYCLOAK_PUBLIC_URL: http://keycloak.localtest.me:8080
   SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/eventhub/protocol/openid-connect/certs

@@ -4,6 +4,7 @@ kind: Service
 metadata:
   name: rabbitmq
   namespace: eventhub
+  labels: {eventhub.io/tier: infra}
 spec:
   clusterIP: None
   selector: {app: rabbitmq}
@@ -16,6 +17,7 @@ kind: StatefulSet
 metadata:
   name: rabbitmq
   namespace: eventhub
+  labels: {eventhub.io/tier: infra}
 spec:
   serviceName: rabbitmq
   replicas: 1

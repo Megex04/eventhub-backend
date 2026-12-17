@@ -28,6 +28,12 @@ hace falta para un cluster **efimero por ejecucion** en CI (ADR 0016). minikube 
 - El nodo de kind y el ingress suman ~1-1,5 GiB al compose: de ahi la regla de no ejecutarlos juntos. Medido en K1: el nodo con los seis pods ocupo unos 2,9 GiB.
 - El repositorio debe seguir siendo publico (ver ADR 0013).
 
+## ingress-nginx esta retirado (revisado el 2026-12-16)
+
+El repositorio `kubernetes/ingress-nginx` esta archivado desde marzo de 2026: la v1.15.1 (2026-03-19) es la ultima version y no habra correcciones de seguridad. Se mantiene **fijado y copiado**
+en `k8s/vendor/` (con `sha256` y las imagenes por digest) porque el cluster es local o efimero y solo escucha en `127.0.0.1`: un componente congelado es aceptable aqui. La alternativa si se quisiera
+revisar es Gateway API con un controlador mantenido (los Ingress pasarian a `HTTPRoute`); no es trabajo previsto.
+
 ## Alternativas descartadas
 
 - Azure Container Apps, AKS y los clusters gratuitos en la nube que piden tarjeta: incumplen la regla de costo cero.

@@ -6,6 +6,7 @@ kind: Service
 metadata:
   name: postgres
   namespace: eventhub
+  labels: {eventhub.io/tier: infra}
 spec:
   clusterIP: None
   selector: {app: postgres}
@@ -17,6 +18,7 @@ kind: StatefulSet
 metadata:
   name: postgres
   namespace: eventhub
+  labels: {eventhub.io/tier: infra}
 spec:
   serviceName: postgres
   replicas: 1
