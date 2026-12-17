@@ -5,6 +5,7 @@ kind: Service
 metadata:
   name: catalog
   namespace: eventhub
+  labels: {eventhub.io/tier: producer}
 spec:
   selector: {app: catalog}
   ports:
@@ -15,6 +16,7 @@ kind: Deployment
 metadata:
   name: catalog
   namespace: eventhub
+  labels: {eventhub.io/tier: producer}
 spec:
   replicas: 1
   selector:

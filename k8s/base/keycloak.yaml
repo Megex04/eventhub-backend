@@ -1,11 +1,13 @@
 # `start-dev` with the realm imported at start-up (development only, like the compose). Third-party exception: the root filesystem is
 # writable and /opt/keycloak/data is an emptyDir (the embedded H2 database and the import work there); everything else is `restricted`.
-# KC_PROXY_HEADERS makes the issuer follow the host the client used through the ingress; whether that is enough is proved in K2.
+# KC_HOSTNAME fixes the public URL (and so the token issuer) instead of trusting the proxy headers: behind the ingress the forwarded port is the
+# controller's own (80), which produced `iss` without :8080 and a 401 in every service (found in K2). Pods still reach it as http://keycloak:8080 for the keys.
 apiVersion: v1
 kind: Service
 metadata:
   name: keycloak
   namespace: eventhub
+  labels: {eventhub.io/tier: infra}
 spec:
   selector: {app: keycloak}
   ports:
@@ -16,6 +18,7 @@ kind: Deployment
 metadata:
   name: keycloak
   namespace: eventhub
+  labels: {eventhub.io/tier: infra}
 spec:
   replicas: 1
   strategy: {type: Recreate}
@@ -42,6 +45,8 @@ spec:
             - {name: KC_HTTP_PORT, value: "8080"}
             - {name: KC_HEALTH_ENABLED, value: "true"}
             - {name: KC_PROXY_HEADERS, value: xforwarded}
+            - name: KC_HOSTNAME
+              valueFrom: {configMapKeyRef: {name: eventhub-config, key: KEYCLOAK_PUBLIC_URL}}
             - name: KC_BOOTSTRAP_ADMIN_USERNAME
               valueFrom: {secretKeyRef: {name: eventhub-keycloak, key: KC_BOOTSTRAP_ADMIN_USERNAME}}
             - name: KC_BOOTSTRAP_ADMIN_PASSWORD

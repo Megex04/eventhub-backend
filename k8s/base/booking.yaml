@@ -5,6 +5,7 @@ kind: Service
 metadata:
   name: booking
   namespace: eventhub
+  labels: {eventhub.io/tier: consumer}
 spec:
   selector: {app: booking}
   ports:
@@ -16,6 +17,7 @@ kind: Deployment
 metadata:
   name: booking
   namespace: eventhub
+  labels: {eventhub.io/tier: consumer}
 spec:
   replicas: 1
   selector:
@@ -55,7 +57,7 @@ spec:
             readOnlyRootFilesystem: true
             capabilities: {drop: [ALL]}
           resources:
-            requests: {memory: 400Mi, cpu: 100m}
+            requests: {memory: 420Mi, cpu: 100m}
             limits: {memory: 640Mi}
           # Spring starts slowly on a loaded machine: a generous startup probe (5 min) holds the other probes back until it passes.
           startupProbe:

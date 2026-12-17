@@ -8,6 +8,8 @@
 #   SMOKE_KEEP_UP=1 docs/smoke/smoke.sh   # leave the services running afterwards
 #   SMOKE_TARGET=compose docs/smoke/smoke.sh   # the three services as IMAGES, from docker-compose.full.yml
 #                                              # (scripts/build-images.sh first); step 9 is `docker stop` timed
+#   SMOKE_TARGET=k8s docs/smoke/smoke.sh       # the same images on the local kind cluster (scripts/k8s/up.sh first), through the ingress;
+#                                              # step 9 deletes the notification pod with a stream open and times it
 #
 # It stops at the first step that fails and says which one; it never retries a failed step or
 # works around it. The transcript goes to docs/smoke/transcripts/. No fixed sleeps: every wait is a
@@ -35,11 +37,20 @@ exec > >(redact | tee "$TRANSCRIPT") 2>&1
 
 TARGET="${SMOKE_TARGET:-jars}"
 FULL=(docker compose -f docker-compose.full.yml)
-KEYCLOAK="http://localhost:8080"
+if [ "$TARGET" = k8s ]; then
+  # Through the ingress, with the issuer host the services were configured with (k8s/base/config.yaml).
+  KEYCLOAK="http://keycloak.localtest.me:8080"
+  CATALOG="http://api.localtest.me:8080"
+  BOOKING="$CATALOG"
+  NOTIFICATION="$CATALOG"
+  KUBECTL=(kubectl --context kind-eventhub -n eventhub)
+else
+  KEYCLOAK="http://localhost:8080"
+  CATALOG="http://localhost:8081"
+  BOOKING="http://localhost:8082"
+  NOTIFICATION="http://localhost:8084"
+fi
 REALM_URL="$KEYCLOAK/realms/eventhub"
-CATALOG="http://localhost:8081"
-BOOKING="http://localhost:8082"
-NOTIFICATION="http://localhost:8084"
 export POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-eventhub_dev}"
 export RABBITMQ_DEFAULT_PASS="${RABBITMQ_DEFAULT_PASS:-eventhub_dev}"
 
@@ -58,6 +69,7 @@ fail() {
 cleanup() {
   rmdir "$LOCK" 2>/dev/null
   [ "$TARGET" = compose ] && [ "${SMOKE_KEEP_UP:-0}" != "1" ] && "${FULL[@]}" down -v >/dev/null 2>&1
+  [ -n "${LOGS_PID:-}" ] && kill "$LOGS_PID" 2>/dev/null
   [ -n "${WSL_SH:-}" ] && [ "${SMOKE_KEEP_UP:-0}" != "1" ] && MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu -e bash "$WSL_SH" kill "$WSL_LOG" >/dev/null 2>&1
   [ -n "$SSE_PID" ] && kill "$SSE_PID" 2>/dev/null
   if [ "${SMOKE_KEEP_UP:-0}" != "1" ]; then
@@ -90,7 +102,15 @@ token() {
 }
 
 # ---- 0/1. infrastructure and services ----
-if [ "$TARGET" = compose ]; then
+if [ "$TARGET" = k8s ]; then
+  say "0/1. Cluster (scripts/k8s/up.sh has deployed it)"
+  for workload in statefulset/postgres statefulset/rabbitmq deployment/keycloak deployment/booking deployment/notification deployment/catalog; do
+    "${KUBECTL[@]}" rollout status "$workload" --timeout=5s >/dev/null 2>&1 || fail "$workload is not ready (scripts/k8s/up.sh, then: ${KUBECTL[*]} get pods)"
+  done
+  ok "every workload is rolled out"
+  "${KUBECTL[@]}" get pods --no-headers -o custom-columns='POD:.metadata.name,READY:.status.containerStatuses[0].ready,RESTARTS:.status.containerStatuses[0].restartCount' | sed 's/^/   | /'
+  until_ok "keycloak realm is served through the ingress" 60 curl -sf "$REALM_URL/.well-known/openid-configuration"
+elif [ "$TARGET" = compose ]; then
   say "0/1. Stack from images (docker-compose.full.yml)"
   for img in catalog booking notification; do
     docker image inspect "eventhub-$img:${IMAGE_TAG:-local}" >/dev/null 2>&1 || fail "image eventhub-$img:${IMAGE_TAG:-local} missing (scripts/build-images.sh)"
@@ -246,6 +266,43 @@ grep -q "$BOOKING_ID" <<<"$OTHER_LIST" && fail "another user sees this booking's
 ok "another user does not see it (isolation); customer2 has $OTHER_UNREAD unread of its own"
 
 # ---- 9. shutdown with the stream open ----
+if [ "$TARGET" = k8s ]; then
+  say "8b. Memory of the pods (cgroup of each container, after the purchase flow)"
+  for workload in deployment/catalog deployment/booking deployment/notification deployment/keycloak pod/postgres-0 pod/rabbitmq-0; do
+    mem="$(MSYS_NO_PATHCONV=1 "${KUBECTL[@]}" exec "$workload" -- cat /sys/fs/cgroup/memory.current 2>/dev/null)" || mem=""
+    [ -n "$mem" ] && echo "   $workload: $((mem / 1048576)) MiB"
+  done
+  say "9. Delete the notification pod with a stream still open (limit 30 s = 5 s preStop + 20 s shutdown phase + margin)"
+  [ -n "$SSE_PID" ] && kill "$SSE_PID" 2>/dev/null
+  wait "$SSE_PID" 2>/dev/null
+  SSE_PID=""
+  POD="$("${KUBECTL[@]}" get pod -l app=notification -o jsonpath='{.items[0].metadata.name}')" || fail "find the notification pod"
+  SHUT_TOKEN="$(token customer1 customer1_dev)" || fail "token for the shutdown stream"
+  curl -sN -H "Authorization: Bearer $SHUT_TOKEN" -H "Accept: text/event-stream" "$NOTIFICATION/api/v1/notifications/stream" >"$RUN/sse-shutdown.out" 2>"$RUN/sse-shutdown.err" &
+  SSE_PID=$!
+  until_ok "the stream is open through the ingress" 20 grep -q "stream open" "$RUN/sse-shutdown.out"
+  "${KUBECTL[@]}" logs -f "$POD" >"$RUN/notification-pod.log" 2>&1 &
+  LOGS_PID=$!
+  start=$(date +%s.%N)
+  "${KUBECTL[@]}" delete pod "$POD" --wait=true >/dev/null || fail "kubectl delete pod"
+  elapsed=$(python -c "print(round($(date +%s.%N) - $start, 1))")
+  echo "   the pod took ${elapsed} s to go away"
+  python -c "import sys; sys.exit(0 if $elapsed < 30 else 1)" || fail "the pod did not stop within 30 s (${elapsed} s)"
+  ok "the pod stopped within the limit (30 s)"
+  wait "$SSE_PID"
+  SSE_RC=$?
+  SSE_PID=""
+  echo "   curl -N exit code: $SSE_RC (0 = the response ended cleanly through the ingress; 18 or 56 = it was cut)"
+  [ "$SSE_RC" = "0" ] || fail "the stream did not end cleanly (curl exit $SSE_RC): $(cat "$RUN/sse-shutdown.err")"
+  ok "the stream ended cleanly"
+  echo "   --- shutdown lines of the pod log ---"
+  grep -iE "graceful|Commencing|shutdown|Stopping" "$RUN/notification-pod.log" | tail -8 | cut -c1-240 | sed 's/^/   | /'
+  "${KUBECTL[@]}" rollout status deployment/notification --timeout=120s >/dev/null || fail "the replacement pod did not become ready"
+  ok "the replacement pod is ready (Recreate: one instance, never two)"
+  say "SMOKE PASSED (k8s)"
+  echo "transcript: $TRANSCRIPT"
+  exit 0
+fi
 if [ "$TARGET" = compose ]; then
   say "8b. Memory of the containers (docker stats, after the purchase flow)"
   mapfile -t CONTAINER_IDS < <("${FULL[@]}" ps -q)

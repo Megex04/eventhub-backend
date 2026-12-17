@@ -38,6 +38,12 @@ El script se detiene en el primer paso que falla y dice cual; no reintenta ni lo
 wsl -d Ubuntu -e bash -c 'mkdir -p "$HOME/eventhub-jre" && curl -fsSL "https://api.adoptium.net/v3/binary/latest/21/ga/linux/x64/jre/hotspot/normal/eclipse" | tar xz -C "$HOME/eventhub-jre" --strip-components=1'
 ```
 
+## Sobre Kubernetes local (`SMOKE_TARGET=k8s`)
+
+Las mismas imagenes en el cluster kind de `k8s/` (ver `k8s/README.md`), entrando por el ingress: `scripts/build-images.sh && scripts/k8s/up.sh local && SMOKE_TARGET=k8s docs/smoke/smoke.sh`.
+El token se pide a `keycloak.localtest.me:8080` y las llamadas van a `api.localtest.me:8080`. El paso 9 borra el pod de notification con un stream abierto: debe desaparecer en menos de 30 s
+(5 s de `preStop` + 20 s de la fase de apagado + margen) y el stream debe terminar limpio a traves del ingress. Compose y kind no corren a la vez.
+
 ## Uso
 
 ```bash

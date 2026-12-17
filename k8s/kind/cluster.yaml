@@ -1,0 +1,16 @@
+# One node, pinned by digest (kind v0.33.0 release notes; kubectl 1.34 supports a 1.35 node). The host port 8080 reaches the ingress controller
+# (hostPort 80 of the node) and is bound to 127.0.0.1 only, so nothing outside the machine can reach the cluster.
+# Docker Compose uses 8080 for Keycloak: the two never run at the same time.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane
+    image: kindest/node:v1.35.8@sha256:07b2536e30b803ed61d1677a79df6115f798ce64c80f9e22f6ed45afd09323c0
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "ingress-ready=true"
+    extraPortMappings:
+      - {containerPort: 80, hostPort: 8080, listenAddress: "127.0.0.1", protocol: TCP}
