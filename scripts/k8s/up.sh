@@ -40,7 +40,9 @@ done
 (cd k8s/vendor && sha256sum --check --strict --quiet SHA256SUMS) || { echo "k8s/vendor does not match SHA256SUMS" >&2; exit 1; }
 
 say "Cluster ${cluster}"
-if "$kind_bin" get clusters 2> /dev/null | grep -qx "$cluster"; then
+# A variable and a here-string, not a pipe into `grep -q`: under pipefail grep may close the pipe early and the pipeline then reports a failure.
+existing=$("$kind_bin" get clusters 2> /dev/null || true)
+if grep -qx "$cluster" <<< "$existing"; then
   echo "already exists"
 else
   "$kind_bin" create cluster --name "$cluster" --config k8s/kind/cluster.yaml --wait 120s
