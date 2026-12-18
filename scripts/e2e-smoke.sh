@@ -16,7 +16,7 @@
 # Exit code 0 only if every check passed. Logs of the services it starts: $E2E_LOGS (default: a temp dir).
 set -uo pipefail
 
-cd "$(dirname "$0")/.." || exit 1
+cd "$(dirname "$0")/.."
 
 CATALOG_URL=${CATALOG_URL:-http://localhost:8081}
 BOOKING_URL=${BOOKING_URL:-http://localhost:8082}
