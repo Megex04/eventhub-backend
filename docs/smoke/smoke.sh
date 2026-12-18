@@ -211,21 +211,32 @@ PAID="$(curl -sf -X POST "$BOOKING/api/v1/bookings/$BOOKING_ID/pay" -H "Authoriz
 ok "booking CONFIRMED"
 PAID_AT_MS="$(date +%s%3N)"
 
-say "6b. Two concurrent bookings by another buyer keep their own timestamps"
+say "6b. Two concurrent bookings by another buyer each get a createdAt from the moment their request ran"
 B2_TOKEN="$(token customer2 customer2_dev)" || fail "token of customer2"
 PAIR=()
+STARTED_MS="$(date +%s%3N)"
 for n in 1 2; do
   curl -sf -X POST "$BOOKING/api/v1/bookings" -H "Authorization: Bearer $B2_TOKEN"     -H "Content-Type: application/json" -H "Idempotency-Key: $(python -c "import uuid; print(uuid.uuid4())")"     -d "$BOOK_BODY" >"$RUN/concurrent-$n.json" &
   PAIR+=($!)
 done
 # Only these two: a bare wait would also wait for the open stream.
 wait "${PAIR[@]}"
+FINISHED_MS="$(date +%s%3N)"
 for n in 1 2; do [ -s "$RUN/concurrent-$n.json" ] || fail "concurrent booking $n did not answer"; done
 C1="$(json "d['createdAt']" <"$RUN/concurrent-1.json")"
 C2="$(json "d['createdAt']" <"$RUN/concurrent-2.json")"
 [ "$(json "d['id']" <"$RUN/concurrent-1.json")" != "$(json "d['id']" <"$RUN/concurrent-2.json")" ] || fail "two keys gave one booking"
-[ "$C1" != "$C2" ] || fail "two independent bookings share createdAt $C1"
-ok "createdAt differs: $C1 / $C2"
+# Two independent bookings may legitimately get the same createdAt: the clock ticks in microseconds and two requests released together can read it in the
+# same one (seen twice on CI). What must hold is that each one carries the time its request ran, not a constant or a stale value. The tolerance covers
+# the skew between this host and the containers (Docker Desktop runs them in a VM whose clock can be a few seconds off).
+SKEW_MS=5000
+epoch_ms() { python -c "import datetime,sys; print(int(datetime.datetime.fromisoformat(sys.argv[1].replace('Z','+00:00')).timestamp()*1000))" "$1"; }
+for created in "$C1" "$C2"; do
+  created_ms="$(epoch_ms "$created")"
+  { [ "$created_ms" -ge $((STARTED_MS - SKEW_MS)) ] && [ "$created_ms" -le $((FINISHED_MS + SKEW_MS)) ]; } \
+    || fail "createdAt $created is outside the time its request ran ($STARTED_MS..$FINISHED_MS ms)"
+done
+ok "each createdAt falls inside the time its request ran: $C1 / $C2"
 
 # ---- 7. the notification arrives ----
 say "7. The notification arrives over SSE"
