@@ -41,6 +41,12 @@ scripts/k8s/down.sh                         # destruye el cluster
 2. booking y notification: **antes que catalog**. Sus consumidores declaran las colas al arrancar y los eventos anteriores no se reenvian.
 3. catalog.
 
+## Observabilidad (K3, opcional, ADR 0017)
+
+Con el cluster levantado (`scripts/k8s/up.sh local`): `scripts/k8s/observability.sh up` crea el cliente `prometheus` en Keycloak (sin roles), sus secretos y despliega Prometheus y Grafana en el
+namespace `observability`; `down` lo borra. No forma parte de los overlays `local` ni `ci`. Se entra con `port-forward` (el script imprime los comandos y como leer la contrasena de admin).
+Anade unos 470 MiB (Grafana la mayor parte); medidas y limitaciones en el ADR.
+
 ## Que se midio en K1 (kind v0.33.0, nodo Kubernetes 1.35.8, maquina de 16 CPU)
 
 Memoria de los pods tras unos minutos (pico, `memory.peak` del cgroup) y CPU en reposo (ventana de 45 s sobre `cpu.stat`):
