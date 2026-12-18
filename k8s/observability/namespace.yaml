@@ -1,0 +1,8 @@
+# Separate from `eventhub` so that tearing the observability down never touches the application, and `restricted` like the rest.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: observability
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
