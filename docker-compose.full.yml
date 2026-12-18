@@ -14,7 +14,7 @@ x-service-env: &service-env
   # The token `iss` is the URL the client used to reach Keycloak (localhost:8080 from the host), so the
   # issuer is the EXTERNAL one; the signing keys are fetched over the compose network.
   OIDC_ISSUER_URI: ${OIDC_ISSUER_URI:-http://localhost:8080/realms/eventhub}
-  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8080/realms/eventhub/protocol/openid-connect/certs
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI: http://keycloak:8099/realms/eventhub/protocol/openid-connect/certs
 
 services:
   postgres:
