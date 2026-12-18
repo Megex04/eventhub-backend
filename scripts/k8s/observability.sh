@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Opt-in observability on the running local cluster (K3, ADR 0017): Prometheus (and later Grafana) in the namespace `observability`.
+# Opt-in observability on the running local cluster (K3, ADR 0017): Prometheus and Grafana in the namespace `observability`.
 # Usage: scripts/k8s/observability.sh up | down        (the cluster must already be up: scripts/k8s/up.sh local)
 #
 # `up` creates the Keycloak client `prometheus` (service account, no roles: any valid token may read /actuator/prometheus) and the Secret that holds its
@@ -54,8 +54,14 @@ printf '%s\n' "$client_secret" | kc -n eventhub exec -i deployment/keycloak -- s
 kc -n observability create secret generic prometheus-oauth "--from-literal=client-secret=${client_secret}" \
   --dry-run=client -o yaml | kc apply -f - > /dev/null
 
-say "Prometheus"
+kc -n observability get secret grafana-admin > /dev/null 2>&1 \
+  || kc -n observability create secret generic grafana-admin "--from-literal=admin-password=$(head -c 18 /dev/urandom | od -An -tx1 | tr -d ' \n')" > /dev/null
+
+say "Prometheus and Grafana"
 kc apply -k k8s/observability > /dev/null
 kc -n observability rollout status deployment/prometheus --timeout=180s
+kc -n observability rollout status deployment/grafana --timeout=180s
 echo "Prometheus: kubectl --context kind-${cluster} -n observability port-forward svc/prometheus 9090   then http://localhost:9090"
+echo "Grafana:    kubectl --context kind-${cluster} -n observability port-forward svc/grafana 3000       then http://localhost:3000 (read-only without login)"
+echo "            admin password: kubectl --context kind-${cluster} -n observability get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d"
 echo "Tear down:  scripts/k8s/observability.sh down"
