@@ -36,3 +36,5 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError"
 EXPOSE 8081
 # Exec form: the JVM is PID 1 and receives SIGTERM for the graceful shutdown.
 ENTRYPOINT ["java", "-jar", "application.jar"]
+
+USER root
