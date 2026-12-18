@@ -13,7 +13,7 @@ tests de cada servicio.
 4. El organizador crea y publica un evento en catalog.
 5. Espera, con plazo y sin sleep fijo, a que booking tenga la proyeccion del evento.
 6. El comprador reserva con `Idempotency-Key` (repetirla devuelve la misma reserva) y paga; 6b: dos
-   reservas concurrentes de otro comprador conservan cada una su propia hora.
+   reservas concurrentes de otro comprador llevan cada una la hora a la que corrio su peticion (pueden coincidir al microsegundo: dos peticiones que salen a la vez leen el mismo tick del reloj).
 7. La notificacion `BOOKING_CONFIRMED` llega por el stream; se mide la latencia.
 8. REST: `unread-count`, listado y `read-all`; otro usuario no ve la notificacion.
 9. Apagado: SIGTERM real a notification-service con un stream abierto. El proceso debe salir en
