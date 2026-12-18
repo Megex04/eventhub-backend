@@ -1,0 +1,11 @@
+# Opt-in observability (K3): `scripts/k8s/observability.sh up` creates the Keycloak client and the Secret, then applies this. Not part of overlays local/ci.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - namespace.yaml
+  - prometheus.yaml
+configMapGenerator:
+  - name: prometheus-config
+    namespace: observability
+    files:
+      - prometheus.yml
