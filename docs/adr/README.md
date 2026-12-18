@@ -21,6 +21,7 @@ ADR nuevo**; no se reescribe para que parezca que siempre fue asi.
 | [0014](0014-local-kubernetes-zero-cost.md) | Costo cero y Kubernetes local (kind) en lugar de nube | repositorio | aceptada |
 | [0015](0015-kustomize.md) | Kustomize en lugar de Helm para los manifiestos | `k8s/` | aceptada |
 | [0016](0016-ephemeral-cluster-in-ci.md) | Cluster kind efimero por ejecucion en CI (`k8s-e2e`), binario fijado por `sha256` | repositorio | aceptada |
+| [0017](0017-local-observability.md) | Prometheus y Grafana locales con raspado por token, fuera de CI | `k8s/observability/` | aceptada |
 
 Los ADR 0009 a 0011 forman una cadena: el cursor y el escritor unico (0009) son lo que hace correcta la reanudacion del
 stream (0011) y lo que obliga a que el consumidor tenga `concurrency 1` (0010).
