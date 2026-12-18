@@ -120,7 +120,7 @@ jobs:
           done
 
       - name: Event schemas are valid JSON Schema (2020-12)
-        run: check-jsonschema --check-metaschema contracts/events/*.schema.json
+        run: echo "${{ steps.nope.outputs.x }}" && check-jsonschema --check-metaschema contracts/events/*.schema.json
 
       # The committed schemas are the source of truth; the generator is only authoring help, so running it must be a no-op.
       - name: gen_events.py leaves the schemas untouched
