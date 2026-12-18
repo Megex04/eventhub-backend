@@ -5,7 +5,7 @@
 # Usage: scripts/repo/protect-main.sh            show what it will send and ask before applying
 #        DRY_RUN=1 scripts/repo/protect-main.sh  show only, change nothing
 #        YES=1 scripts/repo/protect-main.sh      apply without asking
-#   REQUIRED_CHECKS  space-separated job names (default: verify contracts images lint-workflows)
+#   REQUIRED_CHECKS  space-separated job names (default: verify contracts images lint-workflows k8s-e2e)
 #
 # Idempotent: it updates the ruleset called "main" if it exists and creates it otherwise. It never prints a token.
 set -euo pipefail
@@ -15,7 +15,7 @@ visibility=$(gh repo view --json visibility --jq .visibility)
 [ "$visibility" = "PUBLIC" ] || { echo "The repository is $visibility: CLAUDE.md requires it public (cost 0). Stopping." >&2; exit 1; }
 
 checks=""
-for name in ${REQUIRED_CHECKS:-verify contracts images lint-workflows}; do
+for name in ${REQUIRED_CHECKS:-verify contracts images lint-workflows k8s-e2e}; do
   checks="${checks:+$checks,}{\"context\":\"${name}\"}"
 done
 
@@ -45,7 +45,7 @@ JSON
 )
 
 echo "Repository: ${repo} (${visibility})"
-echo "1. Ruleset 'main' (PR required, merge commit only, no force-push, no deletion, required checks: ${REQUIRED_CHECKS:-verify contracts images lint-workflows})"
+echo "1. Ruleset 'main' (PR required, merge commit only, no force-push, no deletion, required checks: ${REQUIRED_CHECKS:-verify contracts images lint-workflows k8s-e2e})"
 echo "2. Actions: default workflow token read-only; Actions cannot approve pull requests"
 echo "3. Secret scanning and push protection enabled"
 if [ "${DRY_RUN:-0}" = "1" ]; then echo "$ruleset"; exit 0; fi

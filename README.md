@@ -66,7 +66,7 @@ Un solo workflow, [`ci.yml`](.github/workflows/ci.yml), en cada PR y en cada pus
 | `e2e` | arranque de las tres imagenes y humo de extremo a extremo con el compose completo |
 | `publish` | solo en `main` y en etiquetas `<servicio>-vX.Y.Z`: sube a GHCR con SBOM y atestaciones |
 
-`main` esta protegida por un ruleset (PR obligatorio, merge commit, comprobaciones `verify`, `contracts`, `images` y `lint-workflows`). Detalles, roturas deliberadas y
+`main` esta protegida por un ruleset (PR obligatorio, merge commit, comprobaciones `verify`, `contracts`, `images`, `lint-workflows` y `k8s-e2e`). Detalles, roturas deliberadas y
 ajustes manuales: [`docs/ci`](docs/ci/README.md), [`docs/ci/repo-settings.md`](docs/ci/repo-settings.md) y [`docs/security`](docs/security/README.md).
 
 ## Como construir y ejecutar las imagenes

@@ -385,9 +385,9 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 
 ## Rama protegida y proceso
 
-- `main` protegida (ruleset): PR obligatorio, comprobaciones requeridas (`verify`, `contracts`, `images`, `lint-workflows`), sin force-push, historial por **merge commit**.
+- `main` protegida (ruleset): PR obligatorio, comprobaciones requeridas (`verify`, `contracts`, `images`, `lint-workflows`, `k8s-e2e`), sin force-push, historial por **merge commit**.
 - Todo cambio de `.github/`, `k8s/` y `Dockerfile` se muestra como diff y **se espera mi respuesta antes de commitear**, igual que los contratos.
-- El job `k8s-e2e` empieza como comprobacion **no requerida**; se anade a las requeridas del ruleset cuando sea estable.
+- El job `k8s-e2e` empezo como comprobacion **no requerida** y, al ser estable, ya esta entre las requeridas del ruleset. `e2e`, CodeQL y dependency review siguen sin serlo.
 
 ## Kubernetes local (hitos K1..K4)
 

@@ -1,8 +1,8 @@
 name: CI
 
-# Required checks of `main` (ruleset): verify, contracts, images, lint-workflows, e2e. Job names are part of that
+# Required checks of `main` (ruleset): verify, contracts, images, lint-workflows, k8s-e2e. e2e, CodeQL and dependency review are not required. Job names are part of that
 # contract: renaming one detaches it from the ruleset. No path filters on purpose: a skipped required check would
-# be reported as passed. `k8s-e2e` is NOT required yet (it is added once it has been stable for a while). See docs/ci/README.md.
+# be reported as passed. See docs/ci/README.md.
 on:
   pull_request:
   push:

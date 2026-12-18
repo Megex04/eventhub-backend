@@ -19,7 +19,7 @@ Los manifiestos de `k8s/` solo valen si se despliegan de verdad: probes, `securi
 6. Permisos minimos (`contents: read`), `timeout-minutes` en el job y en los pasos largos, diagnosticos (recursos, eventos, logs de cada pod, incluido el anterior, y del ingress) subidos solo si falla, con la
    misma redaccion de tokens que `e2e`.
 7. **Debe poder fallar**: rotura deliberada documentada (`docs/ci/mutations.md`, nº 8).
-8. **Empieza como comprobacion no requerida** del ruleset; se anade cuando lleve un tiempo estable.
+8. **Empezo como comprobacion no requerida** del ruleset y se anadio cuando fue estable (2026-12-18: verde en los PR de K2 y K3, y la mutacion nº 8 probada).
 
 ## Consecuencias
 

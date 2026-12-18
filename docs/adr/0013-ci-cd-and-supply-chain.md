@@ -23,7 +23,7 @@ demuestra que un cambio es seguro de fusionar. La integracion con Azure se desca
    y el propio job las verifica con `gh attestation verify`.
 6. **El CI debe poder fallar.** Cada job tiene una rotura deliberada documentada (`docs/ci/mutations.md`). Los tests de Windows deben pasar en Linux sin reintentos: un test inestable se arregla, no se reintenta
    (asi se encontraron una fuga de huecos de stream en `acquire` y una carrera de BlockHound con el temporizador de Reactor).
-7. **`main` protegida por un ruleset**: PR obligatorio (0 aprobaciones, trabaja una sola persona), merge commit, sin force-push ni borrado, comprobaciones `verify`, `contracts`, `images` y `lint-workflows`.
+7. **`main` protegida por un ruleset**: PR obligatorio (0 aprobaciones, trabaja una sola persona), merge commit, sin force-push ni borrado, comprobaciones `verify`, `contracts`, `images`, `lint-workflows` y `k8s-e2e` (esta ultima se anadio al ser estable, ADR 0016).
    La configuracion es un script que ejecuta el propietario (`scripts/repo/protect-main.sh`), con la checklist de ajustes manuales en `docs/ci/repo-settings.md`.
 
 ## Consecuencias
