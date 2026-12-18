@@ -86,6 +86,19 @@ Un cliente que no sea un navegador (curl, un servicio) no tiene este problema.
   de un stream (HTTP ya respondio 200): el cierre es el aviso, y el 401 llega al **reconectar** con el token viejo.
 - Consecuencia para el cliente: cierre limpio sin error -> renovar el token -> reconectar con `Last-Event-ID`.
 
+### Por que en Docker Desktop (WSL2) el stream puede cerrar antes del `exp`
+
+El plazo se calcula con el reloj de pared (`exp - Clock.instant()`) pero lo cumple un temporizador de Reactor, que usa el reloj **monotonico** (`nanoTime`). Si los dos relojes no avanzan igual, el cierre
+ocurre antes o despues del `exp` del reloj de pared. Se vio en el cluster kind de Windows (diciembre de 2026):
+
+- Con un token de 120 s (`accessTokenLifespan` bajado solo en el cluster de prueba) y el stream abierto 1 s despues del `iat`, el cierre llego **4,7 s antes** del `exp` en tres ejecuciones seguidas, con motivo
+  `token_expired` (metrica) y el mismo resultado medido con el reloj de Windows y con el del nodo. Con un token de 900 s, un stream cerro a los 818 s: **82 s antes**.
+- Dentro del nodo, `sleep 100` (monotonico) tardo **94,8 s y 96,1 s** de reloj de pared, mientras `/proc/uptime` avanzaba 100 s: en la VM de WSL2 el reloj monotonico corre mas deprisa que el de pared
+  (4-5 % en esa medicion). No es un fallo del servicio: lo mismo adelantaria cualquier temporizador (el latido de 20 s tambien).
+
+Consecuencia: el cierre anticipado es inofensivo, porque el cliente ya renueva el token y reconecta con `Last-Event-ID` sin perder nada. No se anade margen ni correccion: es un artefacto de esa VM (no se midio en los runners de CI, donde ningun test depende de que el cierre ocurra
+exactamente en `exp`). Si algun dia hiciera falta, la salida seria calcular el plazo con el mismo reloj monotonico que lo cumple, no restar un margen.
+
 ## Limitacion: un token revocado no se detecta
 
 El JWT se valida **una sola vez, al abrir**, de forma local (firma, emisor, `exp`). Si el token o la sesion se revoca en
