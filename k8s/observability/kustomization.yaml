@@ -4,8 +4,21 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - prometheus.yaml
+  - grafana.yaml
 configMapGenerator:
   - name: prometheus-config
     namespace: observability
     files:
       - prometheus.yml
+  - name: grafana-datasource
+    namespace: observability
+    files:
+      - datasource.yaml=grafana/datasource.yaml
+  - name: grafana-dashboard-provider
+    namespace: observability
+    files:
+      - dashboards.yaml=grafana/dashboards.yaml
+  - name: grafana-dashboards
+    namespace: observability
+    files:
+      - grafana/eventhub-overview.json
