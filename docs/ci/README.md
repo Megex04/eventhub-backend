@@ -30,8 +30,8 @@ saltado como exito, asi que un filtro dejaria pasar un cambio sin comprobarlo.
 
 ## Job `k8s-e2e` (cluster kind efimero)
 
-Despliega las mismas imagenes que `e2e` en un cluster kind creado para la ejecucion y lo destruye siempre al final (ADR 0016). **No es una comprobacion requerida** del ruleset todavia: se anade
-(`REQUIRED_CHECKS="verify contracts images lint-workflows k8s-e2e" scripts/repo/protect-main.sh`) cuando lleve un tiempo estable.
+Despliega las mismas imagenes que `e2e` en un cluster kind creado para la ejecucion y lo destruye siempre al final (ADR 0016). Empezo como comprobacion no requerida y, al ser estable, **ya es requerida** del ruleset
+(`scripts/repo/protect-main.sh`, cuyo valor por defecto ya la incluye).
 
 - kind es el binario de la release (`0.33.0`) con su `sha256` escrito en el workflow; la imagen del nodo, un digest en `k8s/kind/cluster.yaml`. Para actualizarlos: version nueva, suma nueva (`kind-linux-amd64.sha256sum`) y un PR.
 - Usa `scripts/k8s/up.sh ci` y `SMOKE_TARGET=k8s docs/smoke/smoke.sh`, los mismos que en local. Si falla sube `k8s-e2e-diagnostics` (recursos, eventos, `describe` y logs de cada pod, actuales y anteriores, e ingress), con los tokens redactados, 7 dias.

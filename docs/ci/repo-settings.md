@@ -19,8 +19,8 @@ El script es idempotente (actualiza el ruleset `main` si existe) y no imprime to
    - [ ] Restrict deletions.
    - [ ] Block force pushes.
    - [ ] Require a pull request before merging: **0** aprobaciones (trabaja una sola persona); metodo de fusion permitido: **solo Merge**.
-   - [ ] Require status checks to pass: `verify`, `contracts`, `images`, `lint-workflows`. Sin "up to date" obligatorio. Sin actores con bypass.
-   - `e2e`, CodeQL y dependency review **no** son requeridas al principio; se anaden cuando lleven un tiempo estables (`REQUIRED_CHECKS="verify contracts images lint-workflows e2e"`).
+   - [ ] Require status checks to pass: `verify`, `contracts`, `images`, `lint-workflows`, `k8s-e2e`. Sin "up to date" obligatorio. Sin actores con bypass.
+   - `e2e`, CodeQL y dependency review **no** son requeridas; se anadirian cuando lleven un tiempo estables (`REQUIRED_CHECKS="verify contracts images lint-workflows k8s-e2e e2e"`).
 2. **Actions** (Settings > Actions > General > Workflow permissions): [ ] *Read repository contents and packages permissions*; [ ] desmarcar *Allow GitHub Actions to create and approve pull requests*.
 3. **Secretos** (Settings > Advanced Security): [ ] Secret scanning y [ ] **Push protection** activados. [ ] Dependency graph y Dependabot alerts activados; [ ] Dependabot security updates (aun pendiente).
 4. **GHCR** (tras la primera publicacion): para cada paquete `eventhub-catalog`, `eventhub-booking` y `eventhub-notification`, *Package settings*: [ ] visibilidad **Public**; [ ] enlazado al repositorio.
