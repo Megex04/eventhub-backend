@@ -15,7 +15,7 @@ import java.util.UUID;
  */
 public final class Event {
 
-  public static final int MAX_ZONES = 20;
+ public static final int MAX_ZONES = 20;
   private static final int MIN_TITLE = 3;
   private static final int MAX_TITLE = 120;
   private static final int MIN_VENUE = 2;
