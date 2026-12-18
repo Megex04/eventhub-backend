@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://eventhub.dev/schemas/events/booking-created.v1.schema.json",
   "title": "BookingCreated v1",
-  "description": "Reserva creada en PENDING; el inventario queda retenido hasta `expiresAt`. Routing key: `booking.booking.created.v1`.",
+  "description": "Reserva registrada en PENDING; el inventario queda retenido hasta `expiresAt`. Routing key: `booking.booking.created.v1`.",
   "allOf": [
     {
       "$ref": "envelope.v1.schema.json"
