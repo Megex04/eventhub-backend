@@ -1,7 +1,7 @@
 # Packages the jar already built and verified by Maven (build once, package later): no compilation here.
 # Build context is services/catalog-service; see scripts/build-images.sh.
 # Pinned by digest (multi-arch index of eclipse-temurin:21-jre-ubi9-minimal: Ubuntu's glibc has an unfixed-in-image HIGH CVE); Dependabot keeps it current.
-ARG JAVA_IMAGE=eclipse-temurin:21-jre-ubi9-minimal@sha256:8ab387409bc527261162095ad1693b463c69380684645da5119d39ee32a36e94
+ARG JAVA_IMAGE=eclipse-temurin:21-jre-ubi9-minimal@sha256:f59cd3fc8b72422354dc7d18371360e07eed9bd9848625003544d2605454a44f
 
 FROM ${JAVA_IMAGE} AS extract
 WORKDIR /build

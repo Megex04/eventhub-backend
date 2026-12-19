@@ -6,14 +6,5 @@
 #   - id: CVE-XXXX-NNNN
 #     statement: "why it does not apply or what is waiting for"
 #     expired_at: 2027-01-31
-vulnerabilities:
-  # Both are OS packages of the pinned base (eclipse-temurin:21-jre-ubi9-minimal@sha256:8ab38740...), which is still the latest build of
-  # that tag. Fixed packages exist in the UBI repositories (dbus 1:1.12.20-10.el9_9.1, expat 2.5.0-9.el9_9.11) but not in a new base yet.
-  # Nothing in the image requires dbus-libs or expat and no dbus daemon runs, so the JVM never reaches them. Added 2026-12-16 after the scan
-  # failed on main; Dependabot proposes the new base digest as soon as it exists, and this expires on its own.
-  - id: CVE-2026-143951
-    statement: "dbus and dbus-common in the base image: unused (no dbus daemon, no package requires them); waiting for a rebuilt base"
-    expired_at: 2026-12-30
-  - id: CVE-2026-137992
-    statement: "expat in the base image: unused (no package requires it); waiting for a rebuilt base"
-    expired_at: 2026-12-30
+# No active exceptions: the base image rebuilt on 2026-12-18 (sha256:f59cd3fc...) ships the fixed dbus and expat packages.
+vulnerabilities: []
