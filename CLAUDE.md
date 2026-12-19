@@ -336,9 +336,9 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 ## Alcance de la Fase 2
 
 - **Dentro:** `Dockerfile` por servicio, compose completo, CI en GitHub Actions, seguridad de la cadena de suministro, publicacion de imagenes en GHCR y **Kubernetes local con kind + Kustomize**
-  (hitos K1..K4 de `docs/phase2-local-k8s-design.md`; K3 y K4 opcionales).
+  (hitos K1..K3 de `docs/phase2-local-k8s-design.md`; K3 opcional; K4, Argo CD local, **descartado**).
 - **Fuera:** cualquier nube o Kubernetes remoto, cambios de comportamiento en los servicios, multi-region, multi-entorno.
-- **Orden fijo:** D1..D6 (imagenes, compose, CI, seguridad, GHCR) antes que K1..K4. Compose sigue siendo la forma normal de trabajar; Kubernetes local es opcional.
+- **Orden fijo:** D1..D6 (imagenes, compose, CI, seguridad, GHCR) antes que K1..K3. Compose sigue siendo la forma normal de trabajar; Kubernetes local es opcional.
   Compose y kind **no se ejecutan a la vez** (memoria de mi PC: el compose completo ya ocupa ~3,6 GB de limites).
 
 ## Imagenes de contenedor
@@ -389,7 +389,7 @@ Tras `PUBLISHED`, las zonas de un evento son **inmutables** (solo `reschedule` y
 - Todo cambio de `.github/`, `k8s/` y `Dockerfile` se muestra como diff y **se espera mi respuesta antes de commitear**, igual que los contratos.
 - El job `k8s-e2e` empezo como comprobacion **no requerida** y, al ser estable, ya esta entre las requeridas del ruleset. `e2e`, CodeQL y dependency review siguen sin serlo.
 
-## Kubernetes local (hitos K1..K4)
+## Kubernetes local (hitos K1..K3)
 
 - **kind** (un nodo, en Docker) y **Kustomize** (`k8s/base` + `k8s/overlays/{local,ci}`), YAML plano sin plantillas. Un manifiesto por componente: catalog, booking, notification, keycloak, postgres, rabbitmq.
 - Probes de Spring Boot (startup, readiness, liveness) por el puerto de gestion. `securityContext` de las apps: `runAsNonRoot`, uid/gid **10001**, `readOnlyRootFilesystem: true` (con `emptyDir` en `/tmp`),

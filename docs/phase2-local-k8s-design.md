@@ -77,7 +77,9 @@ Overlay `observability` que se activa a mano: Prometheus + Grafana con manifiest
 tres apps dentro del cluster; como `/actuator/prometheus` exige token, se configura el raspado con `oauth2` (client credentials de un cliente de Keycloak de solo lectura, secreto creado al desplegar).
 Panel basico: reinicios, DLQ, streams abiertos, 5xx, `outbox.pending`/`outbox.parked`. Presupuesto de memoria propio y medido antes de aceptarlo (ADR 0017).
 
-### K4. Argo CD local (opcional)
+### K4. Argo CD local (descartado)
+
+> **Descartado el 2026-12-18**: no se hace. K1..K3 estan hechos y mergeados; el resto de esta seccion queda como diseno archivado.
 
 Instalacion minima fijada por version y checksum en un namespace propio, con una `Application` que apunta a `k8s/overlays/local` de este repositorio publico (sin credenciales).
 Es un ejercicio de GitOps: nada de el es necesario para K1-K3. Solo se hace si la memoria lo permite y nunca junto a K3 en una maquina justa (se mide).
@@ -96,7 +98,7 @@ Es un ejercicio de GitOps: nada de el es necesario para K1-K3. Solo se hace si l
 
 - **Memoria de la maquina (el mayor).** El compose completo ya ocupa ~3,6 GiB de limites. Kubernetes anade el nodo de kind (kubelet, etcd, apiserver, CoreDNS) y el ingress: contad ~1-1,5 GiB mas,
   asi que ~5 GiB para K1, mas lo que consuma Docker Desktop/WSL. **Compose y kind nunca a la vez.** Compose sigue siendo la forma normal de trabajar; Kubernetes local es opcional y se enciende para probarlo.
-  Si un paso supera la memoria, se para y se avisa (regla ya vigente). K3 y K4 son opcionales por esto.
+  Si un paso supera la memoria, se para y se avisa (regla ya vigente). K3 es opcional por esto (K4 se descarto).
 - **ingress-nginx** puede estar sin mantenimiento (ver K2). **Emisor de tokens** detras de ingress (ver K2).
 - **Windows:** los scripts se ejecutan en Git Bash/WSL; mantener `LF` y el bit de ejecucion en el indice.
 - **Falsos positivos de entorno:** como paso con BlockHound en Linux, el CI en un cluster real puede destapar fallos que no se ven en local. Se tratan como en D3: se para y se cuenta antes de corregir.
