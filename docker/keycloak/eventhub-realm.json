@@ -28,7 +28,8 @@
         "http://localhost:*"
       ],
       "webOrigins": [
-        "+"
+        "+",
+        "http://localhost:4200"
       ],
       "protocol": "openid-connect"
     }
