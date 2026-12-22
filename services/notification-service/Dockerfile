@@ -20,6 +20,11 @@ LABEL org.opencontainers.image.title="notification-service" \
       org.opencontainers.image.version="${IMAGE_VERSION}" \
       org.opencontainers.image.created="${IMAGE_CREATED}"
 
+# The pinned base still ships sqlite-libs 3.34.1-12 (HIGH CVE-2026-154739/154740, fixed in -13). Upgrade only
+# that package until Temurin rebuilds the base; drop this RUN once a newer digest is clean.
+RUN microdnf upgrade -y sqlite-libs \
+ && microdnf clean all
+
 # Fixed uid/gid so volume and Kubernetes-style securityContext rules stay predictable.
 RUN groupadd --system --gid 10001 app \
  && useradd --system --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin app
