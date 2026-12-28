@@ -33,7 +33,7 @@
     <spotless-maven-plugin.version>3.12.0</spotless-maven-plugin.version>
     <jacoco-maven-plugin.version>0.8.16</jacoco-maven-plugin.version>
     <!-- 7.16+ is required for the Spring Boot 4 / Jackson 3 generator options (useSpringBoot4, useJackson3). -->
-    <openapi-generator-maven-plugin.version>7.28.0</openapi-generator-maven-plugin.version>
+    <openapi-generator-maven-plugin.version>7.29.0</openapi-generator-maven-plugin.version>
     <archunit.version>1.5.1</archunit.version>
     <openapi-request-validator.version>3.0.0</openapi-request-validator.version>
     <!-- Not in the Boot or Reactor BOM; latest release on Maven Central (checked 2026-11-27). -->
